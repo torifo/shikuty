@@ -1,4 +1,4 @@
-import { mapName, type Piece } from "./maps.ts";
+import { mapName, pieceName, type Piece } from "./maps.ts";
 import { milliseconds, reading, type Level, type Point } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
 
@@ -8,60 +8,67 @@ interface Actions {
   ghost(p: Piece, client: Point | null): void;
   drop(p: Piece, client: Point): void;
 }
-export function tray(host: HTMLElement, pieces: Piece[], placed: Set<string>, map: string, level: Level, actions: Actions, signal: AbortSignal) {
-  const multiCity = new Set(pieces.map(p => p.city).filter(Boolean)).size > 1;
+// away は盤面にある（はまった・置きっぱなし）ピースの ID。トレイのカードは消さず隠すので、戻すと元の位置に出る
+export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, map: string, level: Level, kana: boolean, actions: Actions, signal: AbortSignal) {
   const byId = new Map(pieces.map(p => [p.id,p]));
-  host.innerHTML = '<div class="filters"></div><div class="tray-scroll"><div class="cards" role="listbox" aria-label="ピース"></div><p class="empty" hidden>見つかりません。よみがなでも探せます</p></div>';
+  host.innerHTML = '<div class="filters"></div><div class="tray-scroll"><div class="cards" role="listbox" aria-label="ピース"></div><p class="empty" hidden></p></div>';
   const filters = host.querySelector<HTMLElement>(".filters")!, list = host.querySelector<HTMLElement>(".cards")!;
   let query = "", pref = "", selected: string | null = null, active = "";
   let search: HTMLInputElement | undefined, select: HTMLSelectElement | undefined;
   if (pieces.length > 60 && level !== "hard") {
-    search = document.createElement("input"); search.type = "search"; search.placeholder = "名前・よみがなで探す";
+    search = document.createElement("input"); search.type = "search"; search.placeholder = "名前で探す";
     search.setAttribute("aria-label", "ピースを検索"); filters.append(search);
     search.addEventListener("input", () => { query = reading(search!.value); filter(); }, {signal});
   }
-  if (map.startsWith("region-")) {
+  const prefCodes = map.startsWith("region-") ? REGIONS[Number(map.slice(7))-1].prefCodes : [];
+  if (prefCodes.length > 1) {
     select = document.createElement("select"); select.setAttribute("aria-label","都道府県で絞り込み");
     select.add(new Option("すべての都道府県",""));
-    for (const code of REGIONS[Number(map.slice(7))-1].prefCodes) select.add(new Option(mapName("pref-"+code),code));
+    for (const code of prefCodes) select.add(new Option(mapName("pref-"+code),code));
     filters.append(select);
     select.addEventListener("change", () => { pref = select!.value; filter(); }, {signal});
   }
-  const buttons = new Map<string,HTMLButtonElement>();
+  const buttons = new Map<string,HTMLButtonElement>(), names = new Map<string,HTMLElement>();
   const keys = new Map<string,string>();
   for (const [i,p] of pieces.entries()) {
-    if (placed.has(p.id)) continue;
     const button = document.createElement("button");
     button.className = "piece-card c"+p.c; button.dataset.id = p.id; button.setAttribute("role","option");
     const w = Math.max(p.width, .01), h = Math.max(p.height, .01);
     button.innerHTML = `<svg class="thumb" aria-hidden="true" viewBox="${p.left} ${p.top} ${w} ${h}"><path class="piece-fill" d="${p.thumb}"/></svg>`;
-    const name = multiCity && p.city ? p.city+" "+p.name : p.name;
-    if (level === "hard") button.setAttribute("aria-label","ピース "+(i+1));
-    else for (const [cls, text] of [["card-name",name],["yomi",p.yomi]]) {
-      const el = document.createElement("span"); el.className = cls;
-      if (cls === "card-name" && multiCity && p.city) {
-        const city = document.createElement("span"), ward = document.createElement("span");
-        city.textContent = p.city; ward.textContent = p.name; el.append(city, " ", ward);
-      } else el.textContent = text;
-      button.append(el);
+    const name = pieceName(p);
+    button.setAttribute("aria-label",level === "hard" ? "ピース "+(i+1) : name+" "+p.yomi);
+    if (level !== "hard") {
+      const title = document.createElement("span");
+      title.className = "card-name"; names.set(p.id,title); button.append(title);
+      if (p.of) {
+        const of = document.createElement("span");
+        of.className = "of"; of.textContent = "（"+p.of+"）"; button.append(of);
+      }
     }
     keys.set(p.id,reading(name+" "+p.yomi)); buttons.set(p.id,button); list.append(button);
   }
-  const visible = () => [...buttons.keys()].filter(id => !placed.has(id) && !buttons.get(id)!.hidden);
+  function setKana(value: boolean) {
+    for (const [id,el] of names) el.textContent = value ? byId.get(id)!.yomi : byId.get(id)!.name;
+  }
+  setKana(kana);
+  const visible = () => [...buttons.keys()].filter(id => !away.has(id) && !buttons.get(id)!.hidden);
+  const leaving = new Map<string,number>();
   function sync() {
     const ids = visible();
     if (!ids.includes(active)) active = ids[0] ?? "";
     for (const [id,b] of buttons) {
       b.tabIndex = id === active ? 0 : -1; b.setAttribute("aria-selected",String(id === selected));
     }
-    host.querySelector<HTMLElement>(".empty")!.hidden = !!ids.length;
+    const empty = host.querySelector<HTMLElement>(".empty")!;
+    empty.hidden = !!ids.length;
+    empty.textContent = away.size === pieces.length ? "残りは地図の上にあります" : "見つかりません。よみがなでも探せます";
   }
   function choose(id: string | null, keyboard = false) {
     selected = id; if (id) active = id;
     sync(); actions.select(id, keyboard);
   }
   function filter() {
-    for (const [id,b] of buttons) b.hidden = !id.startsWith(pref) || !keys.get(id)!.includes(query);
+    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || !id.startsWith(pref) || !keys.get(id)!.includes(query);
     if (selected && buttons.get(selected)?.hidden) choose(null);
     else sync();
   }
@@ -73,7 +80,7 @@ export function tray(host: HTMLElement, pieces: Piece[], placed: Set<string>, ma
   let suppress = false;
   list.addEventListener("click", e => {
     const id = card(e.target)?.dataset.id;
-    if (!id || placed.has(id) || (suppress && e.detail !== 0)) return;
+    if (!id || away.has(id) || (suppress && e.detail !== 0)) return;
     choose(id === selected ? null : id, e.detail === 0);
   }, {signal});
   list.addEventListener("keydown", e => {
@@ -88,7 +95,7 @@ export function tray(host: HTMLElement, pieces: Piece[], placed: Set<string>, ma
   let hold: { p: Piece; start: Point; pointer: number; previous: string | null; touch: boolean; dragging: boolean } | null = null;
   list.addEventListener("pointerdown", e => {
     const id = card(e.target)?.dataset.id;
-    if (e.button !== 0 || !e.isPrimary || !id || placed.has(id)) return;
+    if (e.button !== 0 || !e.isPrimary || !id || away.has(id)) return;
     suppress = false; hold = { previous:selected, p: byId.get(id)!, start:[e.clientX,e.clientY], pointer:e.pointerId, touch:e.pointerType === "touch", dragging:false };
   }, {signal});
   window.addEventListener("pointermove", e => {
@@ -115,25 +122,25 @@ export function tray(host: HTMLElement, pieces: Piece[], placed: Set<string>, ma
     }
   }
   window.addEventListener("pointerup",release,{signal}); window.addEventListener("pointercancel",release,{signal});
-  const timers = new Set<number>();
   const removalDuration = milliseconds(getComputedStyle(host).getPropertyValue("--card-exit"));
-  signal.addEventListener("abort", () => timers.forEach(clearTimeout), {once:true});
+  signal.addEventListener("abort", () => leaving.forEach(clearTimeout), {once:true});
   filter();
-  return { choose, first: () => visible()[0], focus,
-    wrong(id: string) {
-      const b = buttons.get(id)!; b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong");
+  return { choose, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first: () => visible()[0], focus,
+    give(id: string) {
+      const b = buttons.get(id)!; clearTimeout(leaving.get(id)); leaving.delete(id);
+      b.classList.remove("leaving"); b.disabled = false; filter();
     },
-    remove(id: string) {
-      const b = buttons.get(id)!; b.disabled = true; b.classList.remove("wrong"); b.classList.add("leaving");
+    // play.ts が先に away へ入れてから呼ぶ。置きっぱなしのときは次のカードへ進めない
+    take(id: string, advance: boolean) {
+      const b = buttons.get(id)!; b.disabled = true; b.classList.add("leaving");
       const remaining = new Set(visible());
-      const next = pieces.slice(pieces.findIndex(p => p.id === id)+1).find(p => remaining.has(p.id));
-      if (!remaining.size && placed.size < pieces.length) {
+      const next = advance ? pieces.slice(pieces.findIndex(p => p.id === id)+1).find(p => remaining.has(p.id)) : undefined;
+      if (!remaining.size && away.size < pieces.length) {
         pref = query = ""; if (search) search.value = ""; if (select) select.value = ""; filter();
       }
-      choose(next?.id ?? visible()[0] ?? null);
+      choose(advance ? next?.id ?? visible()[0] ?? null : null);
       if (active) buttons.get(active)?.scrollIntoView({block:"nearest",inline:"nearest"});
-      const timer = window.setTimeout(() => { b.remove(); buttons.delete(id); timers.delete(timer); },removalDuration);
-      timers.add(timer);
+      leaving.set(id,window.setTimeout(() => { leaving.delete(id); b.classList.remove("leaving"); b.hidden = true; },removalDuration));
     }
   };
 }

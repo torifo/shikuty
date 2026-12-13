@@ -1,7 +1,7 @@
 import { select, zoom, zoomIdentity, type ZoomTransform, type D3ZoomEvent, dragEnable } from "d3";
 import { icon } from "./icons.ts";
-import type { MapData, Piece } from "./maps.ts";
-import { milliseconds, type Point } from "./rules.ts";
+import { pieceName, type MapData, type Piece } from "./maps.ts";
+import { chooseLabelBoxes, milliseconds, type LabelBox, type Level, type Point } from "./rules.ts";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attrs: Record<string, string | number> = {}) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -9,34 +9,55 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attr
   parent.append(el);
   return el;
 }
-export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" | "look", slots: boolean, signal: AbortSignal) {
+export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" | "look", signal: AbortSignal, level?: Level) {
   const canvas = svg("svg", host, { class: "map-svg", role: mode === "home" ? "img" : "application",
     "aria-label": mode === "play" ? "地図。矢印で移動、Enterで置く、Escapeでトレイへ" : "選択地図", tabindex: mode === "home" ? -1 : 0 });
   const world = svg("g", canvas);
   svg("path", world, { d: data.context, class: "context" });
   for (const { box: [x,y,width,height] } of data.insets) svg("rect", world, { x,y,width,height, class: "inset" });
   for (const cls of ["shadow wide","shadow middle","shadow narrow","plate"]) svg("path", world, { class: cls, d: data.plate });
-  if (slots) svg("path", world, { class: "slots", d: data.slots });
+  if (level === "easy") svg("path", world, { class: "slots", d: data.slots });
   const shapes = svg("g", world);
-  const labels = svg("g", world, { class: "labels" });
-  const hintLayer = svg("g", world, { class: "hint-layer" });
-  const nodes = new Map<string, SVGGElement>(), texts = new Map<string, SVGTextElement>();
+  const labels = svg("g", canvas, { class: "labels" });
+  // 置きっぱなしのピースは地名より上、ヒントより下。地名は world の外なので、同じ変形を持つ別の g に載せる
+  const over = svg("g", canvas);
+  const looseLayer = svg("g", over, { class: "loose-layer" });
+  const hintLayer = svg("g", over, { class: "hint-layer" });
+  function label(name: string, yomi: string, cls: string) {
+    const inset = cls === "inset-label";
+    const el = svg("text", labels, { class:cls, "text-anchor":inset ? "start" : "middle", dy:inset ? "1em" : ".35em" });
+    return { name, yomi, el, bounds: new DOMRect() };
+  }
+  type Label = ReturnType<typeof label>;
+  interface Candidate extends LabelBox { label: Label; x: number; y: number }
+  const nodes = new Map<string, SVGGElement>(), texts = new Map<string, Label>();
   const placed = new Set<string>();
+  const showNames = mode !== "home";
   for (const p of data.pieces) {
     const g = svg("g", shapes, { class: `piece c${p.c}`, "data-id": p.id });
     svg("path", g, { class: "piece-fill", d: p.d });
     if (mode === "home") svg("title", g).textContent = p.name;
     if (mode === "play") g.style.display = "none";
-    else if (mode === "look") placed.add(p.id);
+    else if (mode === "look") {
+      placed.add(p.id);
+      g.setAttribute("role","img"); g.setAttribute("aria-label",pieceName(p));
+    }
     nodes.set(p.id, g);
-    if (mode !== "home") texts.set(p.id, svg("text", labels, { "text-anchor": "middle", dy: ".35em" }));
+    if (showNames) texts.set(p.id,label(p.name,p.yomi,"piece-label"));
   }
-  const captions = data.insets.map(({label, box}) => {
-    const el = svg("text", world, { class: "inset-label", dy: "1em" });
-    el.textContent = label;
-    return { el, box };
+  const byId = new Map(data.pieces.map(p => [p.id,p]));
+  const groups = (showNames ? data.groups : []).map(({name,yomi,ids}) => {
+    const members = ids.map(id => byId.get(id)!);
+    const area = members.reduce((sum,p) => sum+p.area,0);
+    const cx = members.reduce((sum,p) => sum+p.center[0]*p.area,0)/area;
+    const cy = members.reduce((sum,p) => sum+p.center[1]*p.area,0)/area;
+    const distance = (p: Piece) => Math.hypot(p.center[0]-cx,p.center[1]-cy);
+    members.sort((a,b) => distance(a)-distance(b));
+    return { ids, text:label(name,yomi,"group-label"), points:members.flatMap(p => p.labelPoints) };
   });
-  const ordered = [...data.pieces].sort((a,b) => b.area - a.area);
+  const captions = data.insets.map(({label:name,box}) => ({ text:label(name,name,"inset-label"), box }));
+  const allLabels = [...texts.values(), ...groups.map(g => g.text), ...captions.map(c => c.text)];
+  const ordered = showNames ? [...data.pieces].sort((a,b) => b.area-a.area) : [];
   let width = 1, height = 1, fit = 1, ox = 0, oy = 0, transform = zoomIdentity, kana = false;
   let hintTimer = 0, mousePan = false;
   const scale = () => fit * transform.k;
@@ -45,62 +66,88 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     const [x,y] = transform.invert(p);
     return [(x - ox) / fit, (y - oy) / fit];
   };
-  const labelWidths = new Map<string, number>(), captionWidths = new Map<string, number>();
-  const anchors = new Map<string, Point>();
-  function position(el: SVGTextElement, point: Point) {
-    el.setAttribute("transform", `translate(${point.join(" ")}) scale(${1/scale()})`);
+  function measureLabels() {
+    for (const text of allLabels) text.el.textContent = kana ? text.yomi : text.name;
+    for (const text of allLabels) text.bounds = text.el.getBBox();
   }
+  function candidate(label: Label, [x,y]: Point): Candidate {
+    const b = label.bounds;
+    // Include the white outline on all four sides.
+    return { label,x,y,left:x+b.x-2,top:y+b.y-2,right:x+b.x+b.width+2,bottom:y+b.y+b.height+2 };
+  }
+  const onScreen = (b: LabelBox) => b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= height;
+  let pulledBack = true;
   function labelLayout() {
-    const missing = new Map<string, SVGTextElement>();
-    for (const p of ordered) {
-      if (!placed.has(p.id)) continue;
-      const el = texts.get(p.id)!;
-      const name = kana ? p.yomi : p.name;
-      if (el.textContent !== name) el.textContent = name;
-      if (!labelWidths.has(name)) missing.set(name, el);
+    const s = scale();
+    const names: Candidate[][] = [];
+    function add(text: Label, points: Point[]) {
+      const options = points.map(p => candidate(text,screen(p))).filter(onScreen);
+      if (options.length) names.push(options);
     }
-    for (const [name, el] of missing) labelWidths.set(name, el.getComputedTextLength());
-    for (const { el } of captions) {
-      const name = el.textContent!;
-      if (!captionWidths.has(name)) captionWidths.set(name, el.getComputedTextLength());
-    }
-
-    const used: [number,number,number,number][] = [];
-    anchors.clear();
-    for (const p of ordered) {
-      if (!placed.has(p.id)) continue;
-      const el = texts.get(p.id)!, w = labelWidths.get(el.textContent!)!;
-      for (const point of p.labelPoints) {
-        const [x,y] = screen(point);
-        if (x < 0 || y < 0 || x > width || y > height) continue;
-        const box: [number,number,number,number] = [x-w/2-2,y-8.5,x+w/2+2,y+8.5];
-        if (used.some(b => box[0]<b[2] && box[2]>b[0] && box[1]<b[3] && box[3]>b[1])) continue;
-        used.push(box);
-        anchors.set(p.id, point);
-        position(el, point);
-        break;
+    const grouped = new Set<string>();
+    if (groups.length) {
+      const fitCount = ordered.filter(p => texts.get(p.id)!.bounds.width <= p.width*s).length;
+      pulledBack = fitCount < ordered.length*(pulledBack ? .5 : .4);
+      for (const g of groups) {
+        if (!pulledBack || !g.ids.every(id => placed.has(id))) continue;
+        add(g.text,g.points);
+        for (const id of g.ids) grouped.add(id);
       }
-      el.style.visibility = anchors.has(p.id) ? "" : "hidden";
     }
-    for (const { el, box } of captions)
-      el.style.visibility = captionWidths.get(el.textContent!)! + 8 <= box[2]*scale() ? "" : "hidden";
+    for (const p of ordered) {
+      if (!placed.has(p.id) || grouped.has(p.id)) continue;
+      const text = texts.get(p.id)!;
+      if (text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
+    }
+    const frames: Candidate[][] = [];
+    for (const {text,box:[x,y,w,h]} of captions) {
+      const [left,top] = screen([x,y]);
+      const box = candidate(text,[left+4,top+5]);
+      if (onScreen(box) && box.left >= left && box.top >= top && box.right <= left+w*s && box.bottom <= top+h*s) frames.push([box]);
+    }
+    const matches = (a: string,b: string) => a.startsWith(b) || b.startsWith(a);
+    // First give matching place names a chance to replace their inset captions.
+    const reserved = frames.filter(([f]) => !names.some(([n]) => matches(f.label.name,n.label.name)));
+    let chosen = chooseLabelBoxes([...reserved,...names]);
+    for (const frame of frames) {
+      if (reserved.includes(frame) || chosen.some(b => matches(frame[0].label.name,b.label.name))) continue;
+      reserved.push(frame);
+      chosen = chooseLabelBoxes([...reserved,...names]);
+    }
+    const visible = new Set<Label>();
+    for (const {label,x,y} of chosen) {
+      visible.add(label);
+      label.el.setAttribute("transform",`translate(${x} ${y})`);
+    }
+    for (const label of allLabels) label.el.style.visibility = visible.has(label) ? "" : "hidden";
   }
+  measureLabels();
+  let onViewChange: (() => void) | undefined;
   function draw(t: ZoomTransform) {
     transform = t;
     const s = scale(), [x,y] = screen([0,0]);
-    world.style.setProperty("--k", String(Math.max(.35, Math.min(1, s/.7))));
-    world.setAttribute("transform", `translate(${x} ${y}) scale(${s})`);
-    for (const [id, point] of anchors) position(texts.get(id)!, point);
-    for (const { el, box } of captions) el.setAttribute("transform", `translate(${box[0]+4/s} ${box[1]+3/s}) scale(${1/s})`);
-    const rings = hintLayer.querySelector(".rings");
-    rings?.setAttribute("transform", `scale(${1/s})`);
+    for (const g of [world, over]) {
+      g.style.setProperty("--k", String(Math.max(.35, Math.min(1, s/.7))));
+      g.setAttribute("transform", `translate(${x} ${y}) scale(${s})`);
+    }
+    over.style.setProperty("--px", String(1/s));
+    hintLayer.querySelector(".rings")?.setAttribute("transform", `scale(${1/s})`);
+    labelLayout();
+    onViewChange?.();
   }
   const hintDuration = milliseconds(getComputedStyle(host).getPropertyValue("--hint-duration"));
   const surface = select(canvas);
-  const behavior = zoom<SVGSVGElement, unknown>().scaleExtent([1,16]).extent((): [Point,Point] => [[0,0],[width,height]])
+  const behavior = zoom<SVGSVGElement, unknown>().scaleExtent([1,16]).clickDistance(4).extent((): [Point,Point] => [[0,0],[width,height]])
+    .filter((e: any) => (!e.ctrlKey || e.type === "wheel") && !e.button
+      && !(e.target instanceof Element && e.target.closest(".loose") && (e.type === "mousedown" || (e.type === "touchstart" && e.touches.length < 2))))
     .on("start", (e: D3ZoomEvent<SVGSVGElement, unknown>) => { mousePan = e.sourceEvent?.type === "mousedown"; })
     .on("zoom", (e: D3ZoomEvent<SVGSVGElement, unknown>) => draw(e.transform))
-    .on("end", () => { mousePan = false; labelLayout(); });
+    .on("end", () => { mousePan = false; });
+  const constrain = behavior.constrain();
+  behavior.constrain((t,_extent,bounds) => {
+    if (![t.x,t.y,t.k].every(Number.isFinite) || t.k < 1 || t.k > 16) return transform;
+    return constrain(t, [[0,0],[width,height]], bounds);
+  });
   if (mode !== "home") surface.call(behavior).on("dblclick.zoom", null);
   function centerOn(k: number, p: Point) {
     const next = zoomIdentity.translate(width/2, height/2).scale(k).translate(-ox-p[0]*fit, -oy-p[1]*fit);
@@ -114,13 +161,13 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     ox = (width - fit*data.view[0])/2; oy = (height-fit*data.view[1])/2;
     behavior.translateExtent([[0,0],[width,height]]);
     if (transform.k > 1) centerOn(transform.k, middle);
-    else { draw(zoomIdentity); labelLayout(); }
+    else draw(zoomIdentity);
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
   function fontsLoaded() {
-    labelWidths.clear(); captionWidths.clear(); labelLayout();
+    measureLabels(); labelLayout();
   }
   void document.fonts.ready.then(() => {
     if (signal.aborted) return;
@@ -151,6 +198,17 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       node.classList.add("arrived");
     }
   }
+  const looseNodes = new Map<string, SVGGElement>();
+  function setLoose(p: Piece, [x,y]: Point) {
+    let g = looseNodes.get(p.id);
+    if (!g) {
+      g = svg("g", looseLayer, { class: `loose c${p.c}`, "data-id": p.id });
+      for (const cls of ["loose-shadow","piece-fill","loose-hit"]) svg("path", g, { class: cls, d: p.d });
+      looseNodes.set(p.id, g);
+    } else looseLayer.append(g);
+    g.setAttribute("transform", `translate(${x-p.center[0]} ${y-p.center[1]})`);
+  }
+  function dropLoose(id: string) { looseNodes.get(id)?.remove(); looseNodes.delete(id); }
   function clearHint() { window.clearTimeout(hintTimer); hintLayer.replaceChildren(); }
   function hint(p: Piece) {
     clearHint();
@@ -167,11 +225,16 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     clearHint(); observer.disconnect(); behavior.on("start zoom end", null); surface.interrupt().on(".zoom", null);
     if (mousePan) { select(window).on("mousemove.zoom mouseup.zoom", null); dragEnable(window, false); }
   }, {once:true});
-  return { canvas, nodes, show, labelLayout, hint, clearHint, magnify, screen, local, scale,
+  return { canvas, nodes, show, setLoose, dropLoose, labelLayout,
+    // つかんでいる間はゴーストを使うので盤面のピースを隠す
+    holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); },
+    selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
+    onChange(callback: () => void) { onViewChange = callback; },
+    labelVisible(id: string) { return texts.get(id)?.el.style.visibility === ""; },
     reveal(point: Point) {
       const [x,y] = screen(point);
       if (x < 0 || y < 0 || x > width || y > height) centerOn(transform.k, point);
     },
-    setKana(value: boolean) { kana = value; labelLayout(); } };
+    setKana(value: boolean) { if (value !== kana) { kana = value; measureLabels(); } labelLayout(); } };
 }
 export type MapView = ReturnType<typeof mapView>;

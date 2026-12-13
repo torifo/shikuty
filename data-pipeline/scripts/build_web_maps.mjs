@@ -30,6 +30,28 @@ const REGIONS = [
   ["40", "41", "42", "43", "44", "45", "46", "47"],
 ];
 
+// 政令市は区に割らず 1 市 1 ピースにする
+const CITIES = {
+  札幌市: "01100", 仙台市: "04100", さいたま市: "11100", 千葉市: "12100", 横浜市: "14100", 川崎市: "14130", 相模原市: "14150",
+  新潟市: "15100", 静岡市: "22100", 浜松市: "22130", 名古屋市: "23100", 京都市: "26100", 大阪市: "27100", 堺市: "27140", 神戸市: "28100",
+  岡山市: "33100", 広島市: "34100", 北九州市: "40100", 福岡市: "40130", 熊本市: "43100",
+};
+
+// 全国の地図を引きで見たときの名前。中部は北陸・甲信・東海に分ける
+const AREAS = [
+  ["北海道", "ほっかいどう", ["01"]],
+  ["東北", "とうほく", ["02", "03", "04", "05", "06", "07"]],
+  ["関東", "かんとう", ["08", "09", "10", "11", "12", "13", "14"]],
+  ["北陸", "ほくりく", ["15", "16", "17", "18"]],
+  ["甲信", "こうしん", ["19", "20"]],
+  ["東海", "とうかい", ["21", "22", "23"]],
+  ["近畿", "きんき", ["24", "25", "26", "27", "28", "29", "30"]],
+  ["中国", "ちゅうごく", ["31", "32", "33", "34", "35"]],
+  ["四国", "しこく", ["36", "37", "38", "39"]],
+  ["九州", "きゅうしゅう", ["40", "41", "42", "43", "44", "45", "46"]],
+  ["沖縄", "おきなわ", ["47"]],
+];
+
 // 本土から遠い島。別枠に入れて 1 画面に収める。clip は [西, 南, 東, 北]（度）で、外にはみ出す無人島を省く。
 const ISLANDS = {
   oshima: { label: "大島・神津島", codes: ["13361", "13362", "13363", "13364"] },
@@ -134,8 +156,9 @@ async function base() {
   const path = join(ROOT, `data/interim/base-${year}.msx`);
   if (existsSync(path)) return path;
   await run(MAPSHAPER, [
-    "12gb", "-i", src, "-dissolve", "N03_007", "copy-fields=N03_001,N03_003,N03_004,N03_005",
-    "-rename-fields", "code=N03_007,pref=N03_001,gun=N03_003,city=N03_004,ward=N03_005",
+    "12gb", "-i", src,
+    "-each", `code = N03_005 ? (${JSON.stringify(CITIES)})[N03_004] : N03_007, pref = N03_001, gun = N03_003, city = N03_004`,
+    "-dissolve", "code", "copy-fields=pref,gun,city",
     "-proj", "webmercator", "-simplify", "interval=20", "visvalingam", "planar", "keep-shapes", "-clean", "rewind", "-o", path,
   ]);
   return path;
@@ -167,7 +190,7 @@ async function build(file, basePath, extents) {
     "8gb", "-i", basePath,
     "-filter", file.byPref ? isPiece : `(${isPiece}) || ${near}`,
     "-simplify", `interval=${Math.max(20, size / 2500)}`, "visvalingam", "planar", "keep-shapes",
-    "-each", `key = ${key}`, "-dissolve", "key", "copy-fields=code,pref,gun,city,ward",
+    "-each", `key = ${key}`, "-dissolve", "key", "copy-fields=code,pref,gun,city",
     "-filter-islands", `min-area=${(size / 600) ** 2}`,
     "-o", tmp, "format=geojson", "precision=0.1",
   ], { maxBuffer: 1 << 26 });
@@ -218,11 +241,18 @@ async function build(file, basePath, extents) {
   for (const f of pieces) {
     if (!polysOf(f.geometry).length) throw new Error(`${file.id}: 形が無くなった ${f.properties.key}`);
     const p = f.properties;
-    const name = file.byPref ? p.pref : (p.ward ?? p.city);
+    const name = file.byPref ? p.pref : p.city;
     const id = file.byPref ? p.key : p.code;
     const yomi = YOMI[id];
     if (!yomi) throw new Error(`よみがなが無い: ${id} ${name}`);
-    f.properties = { id, name, yomi, ...(p.ward && !file.byPref ? { city: p.city } : {}) };
+    f.pref = p.pref;
+    f.gun = p.gun;
+    f.properties = { id, name, yomi };
+  }
+  // 同じ名前の町村があるときだけ、県名（同じ県の中なら郡名）を添える
+  for (const f of pieces) {
+    const same = pieces.filter((g) => g.properties.name === f.properties.name);
+    if (same.length > 1) f.properties.of = same.some((g) => g !== f && g.pref === f.pref) ? f.gun : f.pref;
   }
   pieces.sort((a, b) => a.properties.id.localeCompare(b.properties.id));
   for (const f of context) f.properties = {};
@@ -248,6 +278,16 @@ async function build(file, basePath, extents) {
     const [x0, y0] = toView(b[0], b[3]), [x1, y1] = toView(b[2], b[1]);
     return { label, box: [x0, y0, x1 - x0, y1 - y0].map(r1) };
   });
+  // 引きで見たときに、まとめて出す名前
+  topo.groups = file.byPref
+    ? AREAS.map(([name, yomi, ids]) => ({ name, yomi, ids }))
+    : file.prefs.length > 1
+      ? file.prefs.map((c) => ({
+          name: pieces.find((f) => f.properties.id.startsWith(c)).pref,
+          yomi: YOMI[c],
+          ids: pieces.map((f) => f.properties.id).filter((id) => id.startsWith(c)),
+        }))
+      : [];
   topo.merc = [all[0], all[3], k];
   writeFileSync(join(OUT, `${file.id}.json`), JSON.stringify(topo));
   return { id: file.id, n: pieces.length, codes: pieces.map((f) => f.properties.id), kb: Math.round(JSON.stringify(topo).length / 1024) };

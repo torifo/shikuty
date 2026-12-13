@@ -1,4 +1,4 @@
-import { loadMap, mapName, openMap, type MapData, type Piece } from "./maps.ts";
+import { loadMap, mapName, openMap, pieceName, type MapData, type Piece } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
 import { arrange, contains, direction, formatTime, milliseconds, placement, type Level, type Point } from "./rules.ts";
@@ -18,23 +18,26 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
   openMap(host,id,signal,ready);
   function ready(data: MapData) {
     const pieces = new Map(data.pieces.map(p => [p.id,p]));
-    const state: Progress = progress(id,level,[...pieces.keys()]) ?? { order:arrange(data.pieces,level),placed:[],seconds:0,hints:0,mistakes:0 };
-    const placed = new Set(state.placed), ordered = state.order.map(key => pieces.get(key)!);
-    const view = mapView(host,data,"play",level !== "hard",signal);
+    const state: Progress = progress(id,level,[...pieces.keys()],data.view) ?? { order:arrange(data.pieces,level),placed:[],loose:{},seconds:0,hints:0 };
+    // away は盤面にあるピース（はまった・置きっぱなし）。loose は置きっぱなしのピースの中心（データ座標）
+    const placed = new Set(state.placed), loose = state.loose, away = new Set([...placed,...Object.keys(loose)]);
+    const ordered = state.order.map(key => pieces.get(key)!);
+    const view = mapView(host,data,"play",signal,level);
     const time = clock(root.querySelector(".clock")!,state.seconds,signal);
-    let {kana,introduced} = settings(), tutorial = !introduced && !placed.size;
+    let {kana,introduced} = settings(), tutorial = !introduced && !away.size;
     const messageDuration = milliseconds(getComputedStyle(host).getPropertyValue("--message-duration"));
     let done = false, selected: string | null = null, messageTimer = 0;
-    const errors = new Map<string,number>();
-    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button></div>
-      <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所へ運ぼう。タップでも置けます</p></div><i class="cross" hidden></i>`);
-    const kanaButton = host.querySelector<HTMLButtonElement>(".kana")!, toast = host.querySelector<HTMLElement>(".toast")!,
+    const tries = new Map<string,number>();
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
+      <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所に置いてください。タップでも置けます</p></div><i class="cross" hidden></i>`);
+    const kanaButton = host.querySelector<HTMLButtonElement>(".kana")!, tidyButton = host.querySelector<HTMLButtonElement>(".tidy")!, toast = host.querySelector<HTMLElement>(".toast")!,
       intro = host.querySelector<HTMLElement>(".tutorial")!, cross = host.querySelector<HTMLElement>(".cross")!;
     const ghost = document.createElementNS("http://www.w3.org/2000/svg","svg");
     ghost.classList.add("drag-ghost"); ghost.setAttribute("aria-hidden","true"); root.append(ghost);
     const ghostPath = document.createElementNS(ghost.namespaceURI,"path"); ghost.append(ghostPath);
-    let ghostId = "";
+    let ghostId = "", ghostPoint: Point | null = null;
     function moveGhost(p: Piece, client: Point | null) {
+      ghostPoint = client;
       ghost.classList.toggle("visible",!!client);
       if (!client) return;
       if (p.id !== ghostId) {
@@ -46,10 +49,11 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
       root.querySelector(".count")!.textContent = placed.size+" / "+pieces.size;
       root.querySelector<HTMLElement>(".progress i")!.style.width = 100*placed.size/pieces.size+"%";
     }
-    function updateKana() { view.setKana(kana); kanaButton.setAttribute("aria-pressed",String(kana)); }
+    const called = (p: Piece) => kana ? p.yomi : pieceName(p);
     for (const key of placed) view.show(pieces.get(key)!);
-    count(); updateKana();
-    let cursor: Point = [0,0];
+    for (const [key,point] of Object.entries(loose)) view.setLoose(pieces.get(key)!,point);
+    tidyButton.hidden = !Object.keys(loose).length;
+    let cursor: Point = [0,0], cursorAnchor: Point = [0,0];
     function mark(point: Point) {
       // Each arm of the cross extends 13px from its center.
       const clamp = (value: number, size: number) => {
@@ -57,13 +61,16 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
         return Math.min(size-edge, Math.max(edge, value));
       };
       cursor = [clamp(point[0],view.canvas.clientWidth), clamp(point[1],view.canvas.clientHeight)];
+      cursorAnchor = view.local(cursor);
       cross.style.left = cursor[0]+"px"; cross.style.top = cursor[1]+"px"; cross.hidden = false;
     }
-    const cursorObserver = new ResizeObserver(() => { if (!cross.hidden) mark(cursor); });
-    cursorObserver.observe(view.canvas);
-    signal.addEventListener("abort", () => cursorObserver.disconnect(), {once:true});
-    const cards = tray(side,ordered,placed,id,level,{
+    view.onChange(() => {
+      if (ghostPoint) moveGhost(pieces.get(ghostId)!,ghostPoint);
+      if (!cross.hidden) mark(view.screen(cursorAnchor));
+    });
+    const cards = tray(side,ordered,away,id,level,kana,{
       select(key,keyboard) {
+        view.selectLoose(null);
         if (key !== selected) {
           if (tutorial && key) view.hint(pieces.get(key)!);
           else view.clearHint();
@@ -77,6 +84,8 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
         attempt(p,[client[0]-r.left,client[1]-r.top],"drag",onMap);
       }
     },signal);
+    function updateKana() { view.setKana(kana); cards.setKana(kana); kanaButton.setAttribute("aria-pressed",String(kana)); }
+    count(); updateKana();
     persist = () => {
       if (done) return;
       state.seconds = time.seconds(); state.placed = [...placed]; save(id,level,state);
@@ -85,36 +94,99 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
       clearTimeout(messageTimer); toast.textContent = text; toast.hidden = false;
       messageTimer = window.setTimeout(() => { toast.hidden = true; toast.textContent = ""; },messageDuration);
     }
-    function hint(manual: boolean) {
-      const key = selected ?? cards.first();
+    function hint(manual: boolean, key = selected ?? cards.first() ?? Object.keys(loose)[0]) {
       if (!key || done) return;
-      const selectionShowsHint = tutorial && key !== selected;
-      cards.choose(key);
-      if (!selectionShowsHint) view.hint(pieces.get(key)!);
+      if (key in loose) view.hint(pieces.get(key)!);
+      else {
+        const selectionShowsHint = tutorial && key !== selected;
+        cards.choose(key);
+        if (!selectionShowsHint) view.hint(pieces.get(key)!);
+      }
       if (manual) { state.hints++; persist(); }
-      if (!tutorial) message("光っている場所を見てみよう");
+      if (!tutorial) message("光っている場所を見てください");
     }
+    function selectLoose(key: string | null) {
+      selected = key; view.selectLoose(key);
+      if (!key) return;
+      cards.deselect(); view.clearHint();
+      if (level !== "hard") message(called(pieces.get(key)!));
+    }
+    // 置きっぱなしのピースをトレイへ戻す。保存と「片付ける」の表示は呼び出し側で更新する
+    function bench(key: string) {
+      delete loose[key]; view.dropLoose(key); away.delete(key); cards.give(key);
+      if (selected === key) selectLoose(null);
+    }
+    function loosened() { tidyButton.hidden = !Object.keys(loose).length; persist(); }
     function attempt(p: Piece, point: Point, mode: "tap" | "drag", onMap = true) {
       if (done || placed.has(p.id)) return;
-      const at = view.local(point), target = view.screen(p.center);
+      const at = view.local(point), target = view.screen(p.center), wasLoose = p.id in loose;
       const delta: Point = [target[0]-point[0],target[1]-point[1]];
       const result = placement(mode,level,delta,Math.min(p.width,p.height)*view.scale(),mode === "tap" && contains(p.polygons,at),onMap);
-      if (result === "cancel") return;
-      if (result === "wrong") {
-        state.mistakes++; errors.set(p.id,(errors.get(p.id) ?? 0)+1); cards.wrong(p.id);
-        if (level === "easy" && errors.get(p.id) === 2) hint(false);
-        message(level === "easy" ? "もう少し"+direction(delta) : "ちがう場所みたい"); persist(); return;
+      if (result === "cancel") { if (wasLoose) { bench(p.id); loosened(); } return; }
+      if (result === "loose") {
+        const keep = view.local([Math.min(view.canvas.clientWidth,Math.max(0,point[0])),Math.min(view.canvas.clientHeight,Math.max(0,point[1]))]);
+        loose[p.id] = keep; view.setLoose(p,keep);
+        if (wasLoose) { if (selected === p.id) selectLoose(null); }
+        else { away.add(p.id); cards.take(p.id,false); }
+        tries.set(p.id,(tries.get(p.id) ?? 0)+1);
+        if (level === "easy") {
+          if (tries.get(p.id) === 2) hint(false,p.id);
+          message("もう少し"+direction(delta));
+        }
+        loosened(); return;
       }
       view.clearHint(); if (tutorial) configure({introduced:true});
       tutorial = false; intro.hidden = true; toast.hidden = true;
-      host.querySelector(".sr")!.textContent = p.name+"を置きました"; placed.add(p.id); view.show(p,at); view.labelLayout(); cards.remove(p.id); count();
+      if (wasLoose) { delete loose[p.id]; view.dropLoose(p.id); if (selected === p.id) selectLoose(null); }
+      else away.add(p.id);
+      host.querySelector(".sr")!.textContent = p.name+"を置きました"; placed.add(p.id); view.show(p,at); view.labelLayout();
+      if (!wasLoose) cards.take(p.id,true);
+      count();
+      if (!view.labelVisible(p.id)) message(called(p));
       navigator.vibrate?.(12);
-      if (placed.size === pieces.size) complete(); else persist();
+      if (placed.size === pieces.size) complete(); else loosened();
     }
     view.canvas.addEventListener("click",e => {
+      if (ignoreClick) { ignoreClick = false; return; }
       if (!selected) return;
       const r = view.canvas.getBoundingClientRect(); attempt(pieces.get(selected)!,[e.clientX-r.left,e.clientY-r.top],"tap");
     },{signal});
+    // 置きっぱなしのピースは押した所のずれを保ったままつかむ。2 本目の指が触れたらやめてピンチに任せる
+    let grab: { p: Piece; pointer: number; start: Point; offset: Point; moved: boolean } | null = null, ignoreClick = false;
+    function cancelGrab() {
+      if (!grab) return;
+      if (grab.moved) { moveGhost(grab.p,null); view.holdLoose(grab.p.id,false); }
+      grab = null;
+    }
+    view.canvas.addEventListener("pointerdown",e => {
+      ignoreClick = false; // タッチの click は pointerup よりかなり遅れて届くので、次に触るまで消さない
+      if (grab) { if (e.pointerId !== grab.pointer) cancelGrab(); return; }
+      const key = e.isPrimary && e.button === 0 && e.target instanceof Element ? e.target.closest(".loose")?.getAttribute("data-id") : null;
+      if (!key || done) return;
+      const r = view.canvas.getBoundingClientRect(), center = view.screen(loose[key]);
+      grab = { p:pieces.get(key)!, pointer:e.pointerId, start:[e.clientX,e.clientY], offset:[r.left+center[0]-e.clientX,r.top+center[1]-e.clientY], moved:false };
+      view.canvas.setPointerCapture(e.pointerId);
+      if (level !== "hard") message(called(grab.p));
+    },{signal});
+    view.canvas.addEventListener("pointermove",e => {
+      if (!grab || e.pointerId !== grab.pointer) return;
+      if (!grab.moved) {
+        if (Math.hypot(e.clientX-grab.start[0],e.clientY-grab.start[1]) < 4) return;
+        grab.moved = true; view.holdLoose(grab.p.id,true);
+      }
+      moveGhost(grab.p,[e.clientX+grab.offset[0],e.clientY+grab.offset[1]]);
+    },{signal});
+    function release(e: PointerEvent) {
+      if (!grab || e.pointerId !== grab.pointer) return;
+      const {p,moved,offset} = grab, up = e.type === "pointerup";
+      cancelGrab(); ignoreClick = true;
+      if (!up) return;
+      if (!moved) { selectLoose(selected === p.id ? null : p.id); return; }
+      const r = view.canvas.getBoundingClientRect();
+      const onMap = e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+      attempt(p,[e.clientX+offset[0]-r.left,e.clientY+offset[1]-r.top],"drag",onMap);
+    }
+    view.canvas.addEventListener("pointerup",release,{signal}); view.canvas.addEventListener("pointercancel",release,{signal});
     view.canvas.addEventListener("blur",()=> { cross.hidden = true; },{signal});
     view.canvas.addEventListener("keydown",e => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.key === "Enter" && e.repeat)) return;
@@ -125,24 +197,28 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
       const moves: Record<string,Point> = {ArrowUp:[0,-step],ArrowDown:[0,step],ArrowLeft:[-step,0],ArrowRight:[step,0]};
       if (cross.hidden) mark([view.canvas.clientWidth/2,view.canvas.clientHeight/2]);
       if (moves[e.key]) { e.preventDefault(); const d = moves[e.key]; mark([cursor[0]+d[0],cursor[1]+d[1]]); }
-      if (e.key === "Enter") { e.preventDefault(); attempt(pieces.get(selected)!,cursor,"tap"); }
+      if (e.key === "Enter") { e.preventDefault(); const p = pieces.get(selected)!; attempt(p,cursor,"tap"); if (p.id in loose) selectLoose(p.id); }
     },{signal});
     kanaButton.addEventListener("click",()=> { kana = !kana; configure({kana}); updateKana(); },{signal});
+    tidyButton.addEventListener("click",()=> { for (const key of Object.keys(loose)) bench(key); loosened(); },{signal});
     host.querySelector(".hint")!.addEventListener("click",()=>hint(true),{signal});
     document.addEventListener("visibilitychange",()=> { if (document.hidden) persist(); },{signal});
     window.addEventListener("pagehide",persist,{signal});
     signal.addEventListener("abort",()=> { clearTimeout(messageTimer); ghost.remove(); },{once:true});
-    if (tutorial) { intro.hidden = false; hint(false); }
+    if (tutorial) {
+      const largest = data.pieces.reduce((a,b) => a.area >= b.area ? a : b);
+      intro.hidden = false; cards.choose(largest.id); cards.scrollTo(largest.id);
+    }
     function complete() {
       done = true; time.stop(); state.seconds = Math.floor(time.seconds());
       const improved = finish(id,level,state.seconds);
-      view.magnify(0); cross.hidden = true; side.hidden = true;
+      view.magnify(0); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">ホームへ</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回　まちがい ${state.mistakes} 回</p><p class="${improved ? "best-badge" : "stats"}">${improved ? "自己ベスト更新" : "自己ベスト "+formatTime(best(id,level)!)}</p>`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p><p class="${improved ? "best-badge" : "stats"}">${improved ? "自己ベスト更新" : "自己ベスト "+formatTime(best(id,level)!)}</p>`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (id === "japan") {
         link.textContent = "都道府県"; link.href = "#/";

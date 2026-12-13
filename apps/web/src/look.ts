@@ -1,4 +1,4 @@
-import { mapName, openMap } from "./maps.ts";
+import { mapName, openMap, pieceName } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { configure, settings } from "./store.ts";
 import { arrange } from "./rules.ts";
@@ -11,7 +11,7 @@ export function mount(root: HTMLElement, {id}: {id: string}) {
     <a class="button primary" href="#/play/${id}/${level}">ピースを置く</a></header><div class="map-host"></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!;
   openMap(host,id,signal,data => {
-    const view = mapView(host,data,"look",false,signal);
+    const view = mapView(host,data,"look",signal);
     view.canvas.setAttribute("aria-label",mapName(id)+"の完成した地図。左右の矢印で地名を選択、プラスとマイナスで拡大・縮小、0で全体表示");
     host.insertAdjacentHTML("beforeend",'<div class="map-tools"><button class="kana">かな</button></div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>');
     const button = host.querySelector<HTMLButtonElement>(".kana")!, info = host.querySelector<HTMLElement>(".place-info")!;
@@ -26,7 +26,7 @@ export function mount(root: HTMLElement, {id}: {id: string}) {
       if (!key) return;
       const node = view.nodes.get(key)!, p = data.pieces.find(p => p.id === key)!;
       node.parentElement!.append(node); node.classList.add("raised");
-      info.querySelector("strong")!.textContent = [p.city,p.name].filter(Boolean).join(" ");
+      info.querySelector("strong")!.textContent = pieceName(p);
       info.querySelector("span")!.textContent = p.yomi;
     }
     const pick = (e: Event) => highlight((e.target as Element).closest(".piece")?.getAttribute("data-id") ?? null);

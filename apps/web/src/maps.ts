@@ -8,8 +8,9 @@ import { REGIONS } from "./regions.ts";
 
 export const MAP_YEAR = "2026";
 
-interface Properties { id: string; name: string; yomi: string; c: number; city?: string }
+interface Properties { id: string; name: string; yomi: string; c: number; of?: string }
 interface MapFile extends Topology<{ pieces: { type: "GeometryCollection"; geometries: (TopoPolygon<Properties> | MultiPolygon<Properties>)[] }; context: GeometryCollection }> {
+  groups: { name: string; yomi: string; ids: string[] }[];
   view: Point; insets: { label: string; box: [number, number, number, number] }[];
 }
 export const counts: Record<string, number> = catalog;
@@ -45,13 +46,17 @@ export function decodeMap(topo: MapFile, id: string) {
     });
     return { ...f.properties, ...metrics, islandGroup: insetOrder(inset?.label), polygons, d: path(g)!, thumb: path({ type: "MultiPolygon", coordinates: thumbnail })! };
   });
-  return { pieces, view: topo.view, insets: topo.insets,
+  return { pieces, groups: topo.groups, view: topo.view, insets: topo.insets,
     plate: path(merge(topo, collection.geometries))!, slots: path(mesh(topo, collection, (a,b) => a !== b)) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",
     neighbors: id === "japan" ? neighbors(collection.geometries) : [] };
 }
 export type MapData = Awaited<ReturnType<typeof loadMap>>;
 export type Piece = MapData["pieces"][number];
+
+export function pieceName(p: Piece) {
+  return p.of ? p.name + "（" + p.of + "）" : p.name;
+}
 
 export function openMap(host: HTMLElement, id: string, signal: AbortSignal, ready: (data: MapData) => void) {
   async function run() {

@@ -2,21 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { neighbors } from "topojson-client";
-import { arrange, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
+import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
 import { decodeMap, MAP_YEAR } from "./maps.ts";
-import { best, cleared, configure, finish, progress, save, settings } from "./store.ts";
+import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
-  for (const [level, min, large] of [["easy",36,50],["normal",24,36],["hard",14,20]] as const) {
-    assert.equal(placement("drag",level,[min,0],10,false,true),"correct");
-    assert.equal(placement("drag",level,[min,1],10,true,true),"wrong");
-    assert.equal(placement("drag",level,[0,large],200,false,true),"correct");
-    assert.equal(placement("drag",level,[1,large],200,true,true),"wrong");
-    assert.equal(placement("drag",level,[0,0],10,true,false),"cancel");
-    assert.equal(placement("tap",level,[100,100],10,true,true),"correct");
-    assert.equal(placement("tap",level,[22,0],10,false,true),"correct");
-    assert.equal(placement("tap",level,[22,1],10,false,true),"wrong");
+  for (const [level, limits] of [["easy",[16,16,24,36,75]],["normal",[12,12,18,24,54]],["hard",[9,9,12,14,30]]] as const) {
+    for (const [i,side] of [5,20,40,60,300].entries()) {
+      assert.equal(placement("drag",level,[limits[i],0],side,false,true),"correct");
+      assert.equal(placement("drag",level,[limits[i],1],side,true,true),"loose");
+      assert.equal(placement("tap",level,[16,0],side,false,true),side < 24 ? "correct" : "loose");
+      assert.equal(placement("tap",level,[16,1],side,false,true),"loose");
+      assert.equal(placement("tap",level,[100,100],side,true,true),"correct");
+    }
+    assert.equal(placement("tap",level,[0,0],24,false,true),"loose");
+    for (const mode of ["drag","tap"] as const) assert.equal(placement(mode,level,[0,0],5,true,false),"cancel");
   }
+});
+
+test("地名は優先順に各組から一つだけ採り、重なれば次の候補を試す", () => {
+  const inset = {left:0,top:0,right:20,bottom:10};
+  const group = {left:10,top:10,right:30,bottom:25};
+  const overlap = {left:15,top:5,right:25,bottom:15};
+  const piece = {left:30,top:0,right:45,bottom:25};
+  assert.deepEqual(chooseLabelBoxes([[inset],[overlap,group],[group,overlap],[],[overlap,piece,inset]]),[inset,group,piece]);
 });
 
 test("地図の座標系で八方位を返し、時計は時間の桁を繰り上げる", () => {
@@ -51,30 +60,51 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
     setItem:(k:string,v:string)=>values.set(k,v), getItem:(k:string)=>values.get(k) ?? null, removeItem:(k:string)=>values.delete(k)
   }});
-  const map = "pref-06", level = "hard", game = {order:["b","a"],placed:["a"],seconds:62.375,hints:2,mistakes:1};
-  assert.deepEqual(settings(),{map:"japan",level:"easy",kana:false,introduced:false});
+  const map = "pref-06", level = "hard", game = {order:["b","a","c"],placed:["a"],loose:{b:[1,2]},seconds:62.375,hints:2};
+  assert.deepEqual(settings(),{map:"japan",level:"normal",kana:false,introduced:false});
+  configure({level:"easy"}); assert.equal(settings().level,"easy");
   configure({map,level,kana:true}); assert.equal(settings().kana,true);
-  save(map,level,game); assert.deepEqual(progress(map,level,["a","b"]),game);
+  save(map,level,game); assert.deepEqual(progress(map,level,["a","b","c"]),game);
   assert.equal(progress(map,"easy"),null); assert.equal(progress(map,level,["a","c"]),null);
   const gameKey = [...values.keys()].find(k => k.includes("game:"))!;
-  const empty = {...game,placed:[]};
+  const empty = {...game,placed:[],loose:{}};
   save(map,level,empty); assert.equal(values.has(gameKey),false);
   values.set(gameKey,JSON.stringify(empty));
   assert.equal(progress(map,level),null); assert.equal(values.has(gameKey),false);
+  save(map,level,{...game,placed:[]}); assert.equal(progress(map,level)?.placed.length,0);
+  // 古い保存（置きっぱなしが無い・まちがいがある）も読める
+  values.set(gameKey,JSON.stringify({order:["b","a"],placed:["a"],seconds:3,hints:0,mistakes:4}));
+  assert.deepEqual(progress(map,level),{order:["b","a"],placed:["a"],loose:{},seconds:3,hints:0});
+  save(map,level,game);
   assert.ok([...values.keys()].every(k=>k.includes(MAP_YEAR)));
   save(map,level,game);
   assert.ok(finish(map,level,90)); assert.equal(progress(map,level),null);
   assert.ok(!finish(map,level,91)); assert.ok(finish(map,level,62));
   assert.equal(best(map,level),62); assert.equal(cleared(map),3);
+  // 都道府県は完成が 1 つでもあれば制覇。地方は県が全部そろうか、地方の地図の完成で制覇
+  for (const code of ["02","03","04","05","06"]) finish("pref-"+code,"hard",50);
+  assert.deepEqual(conquest().regions[1],{name:"東北",count:5,total:6,conquered:false});
+  finish("region-2","easy",50);
+  assert.deepEqual(conquest().regions[1],{name:"東北",count:6,total:6,conquered:true});
+  assert.equal(conquest().prefectures,5);
   save(map,level,{...game,order:["a","a"]}); assert.equal(progress(map,level),null);
   const key = [...values.keys()].find(k=>k.includes("game:"))!;
   values.set(key,"{"); assert.equal(progress(map,level),null);
   Reflect.deleteProperty(globalThis,"localStorage");
 });
 
+test("保存された置きっぱなしは、持ち主・数値・地図の近くを満たすものだけ残す", () => {
+  const order = new Set(["a","b","c","d","e"]);
+  const raw = {a:[10,20],b:["1",2],c:[Infinity,0],d:[5000,0],e:[1,2,3],z:[1,1],f:[0,0]};
+  assert.deepEqual(cleanLoose(raw,order,["f"],[100,100]),{a:[10,20]});
+  assert.deepEqual(cleanLoose({a:[450,-50]},order,[],[100,100]),{});
+  assert.deepEqual(cleanLoose({a:[399,-299]},order,[],[100,100]),{a:[399,-299]});
+  assert.deepEqual(cleanLoose(null,order,[]),{}); assert.deepEqual(cleanLoose([[1,1]],order,[]),{});
+});
+
 test("ストレージへアクセスできないときも遊んで再開できる", () => {
   Object.defineProperty(globalThis,"localStorage",{configurable:true,get(){ throw Error("denied"); }});
-  const game = {order:["a","b"],placed:["a"],seconds:9,hints:0,mistakes:0};
+  const game = {order:["a","b"],placed:["a"],seconds:9,hints:0,loose:{}};
   save("japan","normal",game); assert.deepEqual(progress("japan","normal"),game);
   assert.ok(finish("japan","normal",10)); assert.equal(best("japan","normal"),10); assert.equal(progress("japan","normal"),null);
   Reflect.deleteProperty(globalThis,"localStorage");

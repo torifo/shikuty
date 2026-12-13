@@ -51,7 +51,7 @@ export function shape(polygons: Polygon[]) {
     const { span, point } = widestAt(top + height * fraction);
     if (span > 0) labelPoints.push(point);
   }
-  return { center, labelPoints, width, height, left, top, area, thumbnail: ranked.filter(p => p.area >= area * .08).map(p => p.polygon) };
+  return { center, labelPoints, width, height, left, top, area: ranked.reduce((sum,p) => sum+p.area, 0), thumbnail: ranked.filter(p => p.area >= area * .08).map(p => p.polygon) };
 }
 
 // The inset boxes are packed for display, so their screen Y cannot order island groups.
@@ -77,9 +77,36 @@ export function arrange(pieces: { id: string; yomi: string; center: Point; islan
 export function placement(mode: "drag" | "tap", level: Level, delta: Point, shortSide: number, inside: boolean, onMap: boolean) {
   if (!onMap) return "cancel";
   const distance = Math.hypot(...delta);
-  const [minimum, fraction] = { easy: [36, .25], normal: [24, .18], hard: [14, .10] }[level];
-  const correct = mode === "tap" ? inside || distance <= 22 : distance <= Math.max(minimum, shortSide * fraction);
-  return correct ? "correct" : "wrong";
+  if (mode === "tap") return inside || (shortSide < 24 && distance <= 16) ? "correct" : "loose";
+  const [minimum, cap, fraction, large] = {
+    easy: [16, 36, .6, .25], normal: [12, 24, .45, .18], hard: [9, 14, .3, .1]
+  }[level];
+  const correct = distance <= Math.max(minimum, Math.min(cap, shortSide * fraction), shortSide * large);
+  return correct ? "correct" : "loose";
+}
+
+// 保存された置きっぱなしのピースのうち、持ち主が分かり、有限で、地図の近くにあるものだけ残す（残りはトレイへ戻る）
+export function cleanLoose(raw: unknown, order: ReadonlySet<string>, placed: readonly string[], [width, height]: Point = [Infinity, Infinity]) {
+  const loose: Record<string, Point> = {};
+  if (!raw || typeof raw !== "object") return loose;
+  for (const [id, p] of Object.entries(raw)) {
+    if (order.has(id) && !placed.includes(id) && Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
+      && p[0] > -3 * width && p[0] < 4 * width && p[1] > -3 * height && p[1] < 4 * height) loose[id] = [p[0], p[1]];
+  }
+  return loose;
+}
+
+export interface LabelBox { left: number; top: number; right: number; bottom: number }
+
+// Each list contains alternative anchors for one label, in preference order.
+export function chooseLabelBoxes<T extends LabelBox>(candidates: readonly (readonly T[])[]): T[] {
+  const taken: T[] = [];
+  for (const options of candidates) {
+    const box = options.find(a => !taken.some(b =>
+      a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
+    if (box) taken.push(box);
+  }
+  return taken;
 }
 
 export function direction([dx, dy]: Point) {
