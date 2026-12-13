@@ -1,5 +1,5 @@
 import { mapName, type Piece } from "./maps.ts";
-import { reading, type Level, type Point } from "./rules.ts";
+import { milliseconds, reading, type Level, type Point } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
 
 const sideTray = "(min-width:768px), (orientation:landscape) and (max-height:500px)";
@@ -116,7 +116,7 @@ export function tray(host: HTMLElement, pieces: Piece[], placed: Set<string>, ma
   }
   window.addEventListener("pointerup",release,{signal}); window.addEventListener("pointercancel",release,{signal});
   const timers = new Set<number>();
-  const removalDuration = parseFloat(getComputedStyle(host).getPropertyValue("--card-exit"));
+  const removalDuration = milliseconds(getComputedStyle(host).getPropertyValue("--card-exit"));
   signal.addEventListener("abort", () => timers.forEach(clearTimeout), {once:true});
   filter();
   return { choose, first: () => visible()[0], focus,

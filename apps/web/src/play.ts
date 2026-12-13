@@ -1,7 +1,7 @@
 import { loadMap, mapName, openMap, type MapData, type Piece } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
-import { arrange, contains, direction, formatTime, placement, type Level, type Point } from "./rules.ts";
+import { arrange, contains, direction, formatTime, milliseconds, placement, type Level, type Point } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { clock } from "./clock.ts";
 import { tray } from "./tray.ts";
@@ -23,7 +23,7 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
     const view = mapView(host,data,"play",level !== "hard",signal);
     const time = clock(root.querySelector(".clock")!,state.seconds,signal);
     let {kana,introduced} = settings(), tutorial = !introduced && !placed.size;
-    const messageDuration = parseFloat(getComputedStyle(host).getPropertyValue("--message-duration"));
+    const messageDuration = milliseconds(getComputedStyle(host).getPropertyValue("--message-duration"));
     let done = false, selected: string | null = null, messageTimer = 0;
     const errors = new Map<string,number>();
     host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button></div>

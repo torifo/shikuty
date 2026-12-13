@@ -92,6 +92,11 @@ export function formatTime(seconds: number) {
   return (mins >= 60 ? Math.floor(mins / 60) + ":" + pad(mins % 60) : String(mins)) + ":" + pad(seconds % 60);
 }
 
+// 本番用の CSS は縮めるときに 2600ms を 2.6s に書き換える
+export function milliseconds(time: string) {
+  return parseFloat(time) * (/\dms\s*$/.test(time) ? 1 : 1000);
+}
+
 export function reading(text: string) {
   return text.normalize("NFKC").replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).trim();
 }

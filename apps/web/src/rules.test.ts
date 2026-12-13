@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { neighbors } from "topojson-client";
-import { arrange, contains, direction, formatTime, placement, reading, shape, type Polygon } from "./rules.ts";
+import { arrange, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
 import { decodeMap, MAP_YEAR } from "./maps.ts";
 import { best, cleared, configure, finish, progress, save, settings } from "./store.ts";
 
@@ -22,6 +22,7 @@ test("配置判定は画面上の距離・難易度・形・地図の外を区�
 test("地図の座標系で八方位を返し、時計は時間の桁を繰り上げる", () => {
   for (const [x,y,value] of [[1,0,"東"],[1,1,"南東"],[0,1,"南"],[-1,1,"南西"],[-1,0,"西"],[-1,-1,"北西"],[0,-1,"北"],[1,-1,"北東"]] as const)
     assert.equal(direction([x,y]),value);
+  assert.deepEqual(["2600ms","2.6s"," .18s"].map(milliseconds),[2600,2600,180]);
   assert.deepEqual([0,59,60,3599,3600,36009].map(formatTime),["0:00","0:59","1:00","59:59","1:00:00","10:00:09"]);
   assert.equal(reading(" ﾔﾏｶﾞﾀ市 "), "やまがた市");
 });

@@ -1,7 +1,7 @@
 import { select, zoom, zoomIdentity, type ZoomTransform, type D3ZoomEvent, dragEnable } from "d3";
 import { icon } from "./icons.ts";
 import type { MapData, Piece } from "./maps.ts";
-import type { Point } from "./rules.ts";
+import { milliseconds, type Point } from "./rules.ts";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attrs: Record<string, string | number> = {}) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -95,7 +95,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     const rings = hintLayer.querySelector(".rings");
     rings?.setAttribute("transform", `scale(${1/s})`);
   }
-  const hintDuration = parseFloat(getComputedStyle(host).getPropertyValue("--hint-duration"));
+  const hintDuration = milliseconds(getComputedStyle(host).getPropertyValue("--hint-duration"));
   const surface = select(canvas);
   const behavior = zoom<SVGSVGElement, unknown>().scaleExtent([1,16]).extent((): [Point,Point] => [[0,0],[width,height]])
     .on("start", (e: D3ZoomEvent<SVGSVGElement, unknown>) => { mousePan = e.sourceEvent?.type === "mousedown"; })

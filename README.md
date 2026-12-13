@@ -235,17 +235,22 @@ ghcr.io/torifo/shikuty-api   # Rails API
 
 ### Web のビルド＆デプロイ
 
-VPS ではビルドしない。手元で amd64 向けに作って置き場に上げ、VPS で取り直す。
+VPS ではビルドしない。手元で amd64 向けに作り、VPS に直接送る。
 
 ```bash
 docker build --platform linux/amd64 -t ghcr.io/torifo/shikuty-web:latest -t ghcr.io/torifo/shikuty-web:vX.Y.Z apps/web
-docker push ghcr.io/torifo/shikuty-web:vX.Y.Z
-docker push ghcr.io/torifo/shikuty-web:latest
 
-# VPS の compose のフォルダーで
-docker compose -f docker-compose.prod.yml pull web
-docker compose -f docker-compose.prod.yml up -d --no-deps web
+# VPS でいまの版に印を付けてから（戻すときはこの印を latest に付け直して up する）
+docker tag ghcr.io/torifo/shikuty-web:latest ghcr.io/torifo/shikuty-web:rollback-YYYYMMDD
+
+# 手元から送る
+docker save ghcr.io/torifo/shikuty-web:latest | gzip | ssh <VPS> 'gunzip | docker load'
+
+# VPS の compose のフォルダーで入れ替える
+docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --pull never web
 ```
+
+出す前の確認は、開発サーバーではなく `npm run build` したもの（`npx vite preview`）で行う。CSS を縮める処理で値の書き方が変わるため。
 
 ### インフラ構成
 
