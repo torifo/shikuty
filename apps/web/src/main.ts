@@ -21,7 +21,7 @@ function route() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
     document.title = kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
-    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id}) : home.mount(root,{restart:route});
+    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!;
       heading.tabIndex = -1; heading.focus({preventScroll:true});
@@ -39,10 +39,14 @@ root.addEventListener("click", e => {
     e.preventDefault();
     history.pushState({fromHome:true}, "", link.hash);
     route();
-  } else if (link.matches(".bar .back")) {
+  } else if (link.matches('.bar .back,.result a[href="#/"]')) {
     e.preventDefault();
     if (history.state?.fromHome) history.back();
     else { history.replaceState(null, "", "#/"); route(); }
+  } else if (link.matches(".result .next")) { // 戻ると完成済みの地図が始め直しになるので、履歴を足さずに次へ移る
+    e.preventDefault();
+    history.replaceState(history.state, "", link.hash);
+    route();
   }
 });
 window.addEventListener("hashchange",route);

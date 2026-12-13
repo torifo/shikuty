@@ -13,7 +13,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attr
 export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" | "look", signal: AbortSignal, level?: Level) {
   const canvas = svg("svg", host, { class: "map-svg", role: mode === "home" ? "img" : "application",
     "aria-label": mode === "play" ? "地図。矢印で移動、Enterで置く、Escapeでトレイへ" : "選択地図", tabindex: mode === "home" ? -1 : 0 });
-  if (mode !== "home") showRelief(data, host, signal);
+  if (mode !== "home") showRelief(data, signal);
   const world = svg("g", canvas);
   svg("path", world, { d: data.context, class: "context" });
   for (const { box: [x,y,width,height] } of data.insets) svg("rect", world, { x,y,width,height, class: "inset" });

@@ -7,8 +7,9 @@ import { icon } from "./icons.ts";
 // 昔と今を切り替えるとき、見ている場所（Web メルカトルの座標）と倍率を次の画面へ持ち越す
 let carry: { x: number; y: number; k: number } | null = null;
 
-export function mount(root: HTMLElement, {year,id}: {year: string; id: string}) {
-  const controller = new AbortController(), {signal} = controller;
+export function mount(root: HTMLElement, {year,id,restart}: {year: string; id: string; restart: () => void}) {
+  const controller = new AbortController(), {signal} = controller, from = carry;
+  carry = null;
   let {kana,level} = settings();
   configure({year});
   root.innerHTML = `<main class="look"><header class="bar"><a class="back" href="#/" aria-label="ホームへ">${icon("back")}</a><h1>${mapName(id)}</h1>
@@ -16,12 +17,12 @@ export function mount(root: HTMLElement, {year,id}: {year: string; id: string}) 
   const host = root.querySelector<HTMLElement>(".map-host")!;
   openMap(host,year,id,signal,data => {
     const view = mapView(host,data,"look",signal);
-    if (carry) {
+    if (from) {
       const [x0,y0,scale] = data.merc;
-      view.focus(carry.k,[(carry.x-x0)*scale,(y0-carry.y)*scale]); carry = null;
+      view.focus(from.k,[(from.x-x0)*scale,(y0-from.y)*scale]);
     }
     view.canvas.setAttribute("aria-label",mapName(id)+"の完成した地図。左右の矢印で地名を選択、プラスとマイナスで拡大・縮小、0で全体表示");
-    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${years().length > 1 ? years().map(y => `<button data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("") : ""}</div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${years().length > 1 ? `<div class="years" role="group" aria-label="年代">${years().map(y => `<button data-year="${y}" aria-pressed="${y === year}" aria-label="${yearLabel(y)}">${y}年</button>`).join("")}</div>` : ""}</div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
     const button = host.querySelector<HTMLButtonElement>(".kana")!, info = host.querySelector<HTMLElement>(".place-info")!;
     function update() { view.setKana(kana); button.setAttribute("aria-pressed",String(kana)); }
     button.addEventListener("click",() => { kana = !kana; configure({kana}); update(); },{signal});
@@ -29,7 +30,7 @@ export function mount(root: HTMLElement, {year,id}: {year: string; id: string}) 
       if (b.dataset.year === year) return;
       const [vx,vy] = view.local([view.canvas.clientWidth/2,view.canvas.clientHeight/2]), [x0,y0,scale] = data.merc;
       carry = { x:x0+vx/scale, y:y0-vy/scale, k:view.zoom() };
-      location.hash = "#/look/"+b.dataset.year+"/"+id;
+      history.replaceState(history.state,"","#/look/"+b.dataset.year+"/"+id); restart(); // 戻る操作を年の数だけ増やさない
     },{signal}));
     let active: string | null = null;
     const order = arrange(data.pieces, "easy");
