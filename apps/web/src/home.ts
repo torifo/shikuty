@@ -6,7 +6,9 @@ import { best, cleared, configure, progress, save, settings } from "./store.ts";
 import { formatTime, levels, type Level } from "./rules.ts";
 import { icon } from "./icons.ts";
 
-const scopes = ["japan","region","pref"];
+const scopes = ["region","japan","pref"];
+const scopeLabels = [["地方","95〜355ピース"],["47都道府県","47ピース"],["市区町村","15〜194ピース"]]
+  .map(([name,size]) => `<b>${name}<i>レベル</i></b><small>${size}</small>`);
 const descriptions = { easy:"境界線が見える。まちがえると方角を教えます", normal:"境界線だけが見える", hard:"外側の形だけ。ピースの名前は出ません" };
 function segment(name: string, legend: string, values: string[], labels: string[]) {
   return `<fieldset><legend>${legend}</legend><div class="segment" data-group="${name}">${values.map((v,i) =>
@@ -20,8 +22,9 @@ export function mount(root: HTMLElement, _params: object) {
   let region = scope === "region" ? id : regionId(pref.slice(5));
   const records = new Map(PREFECTURES.map(p => [p.code,cleared("pref-"+p.code)]));
   root.innerHTML = `<main class="home"><header class="brand">${icon("map")}シクティ</header>
-    <h1>日本地図を、手で覚える。</h1><div class="home-grid">
-    <div class="scope-block">${segment("scope","遊ぶ範囲",scopes,["全国","地方","都道府県"])}</div>
+    <h1>日本地図ジグソーパズル</h1>
+    <div class="scope-block">${segment("scope","地図のレベル",scopes,scopeLabels)}
+    <p class="eras"><span class="era now">2026年版</span><span class="era">むかしの年代版<small>準備中</small></span></p></div><div class="home-grid">
     <section class="atlas"><div class="home-map map-host"></div><div class="atlas-caption"><strong class="atlas-name"></strong><span>クリアした都道府県 <b>${[...records.values()].filter(Boolean).length}</b> / 47</span></div><select class="map-select" aria-label="遊ぶ地図"></select></section>
     <section class="settings">
     ${segment("level","むずかしさ",levels,["かんたん","ふつう","むずかしい"])}<p class="description"></p>

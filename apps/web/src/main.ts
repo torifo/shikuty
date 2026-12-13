@@ -18,7 +18,7 @@ function route() {
   function render() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
-    document.title = kind === "home" ? "シクティ | 日本地図を、手で覚える市区町村パズル" : mapName(id)+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
+    document.title = kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
     cleanup = kind === "play" ? play.mount(root,{id,level,restart:route}) : kind === "look" ? look.mount(root,{id}) : home.mount(root,{});
     if (current > 1) {
       const heading = root.querySelector("h1")!;
