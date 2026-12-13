@@ -126,6 +126,11 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .home-map [data-scope]:not([data-scope="japan"]) .chosen .piece-fill { stroke:var(--accent); stroke-width:calc(2px * var(--k)); fill:color-mix(in srgb,var(--accent) 60%,var(--fill)) }
 .home-map .piece:hover .piece-fill,.raised .piece-fill { stroke:var(--accent); stroke-width:calc(2.5px * var(--k)); fill:var(--c1) }
 .raised .piece-fill { transform:translateY(-1px) }
+/* 標高の絵があるときの塗り。隣のピースと見分けがつくよう境界線は少し濃くする */
+.relief-defs { position:absolute; width:0; height:0; overflow:hidden }
+.credit { position:absolute; top:6px; left:8px; max-width:calc(100% - 16px); font-size:11px; color:var(--sub); pointer-events:none; text-shadow:0 0 3px var(--white),0 0 3px var(--white) }
+[data-relief] .piece-fill { fill:var(--relief) }
+[data-relief] :not(.raised) > .piece-fill { stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(1.05px * var(--k)) }
 .labels,.inset-label,.hint-layer,.loose-shadow { pointer-events:none }
 .labels text { fill:var(--ink); stroke:var(--white); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; font:700 13px var(--body) }
 .labels .group-label { fill:var(--main); font-size:16px }

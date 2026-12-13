@@ -46,7 +46,7 @@ export function decodeMap(topo: MapFile, id: string) {
     });
     return { ...f.properties, ...metrics, islandGroup: insetOrder(inset?.label), polygons, d: path(g)!, thumb: path({ type: "MultiPolygon", coordinates: thumbnail })! };
   });
-  return { pieces, groups: topo.groups, view: topo.view, insets: topo.insets,
+  return { id, pieces, groups: topo.groups, view: topo.view, insets: topo.insets,
     plate: path(merge(topo, collection.geometries))!, slots: path(mesh(topo, collection, (a,b) => a !== b)) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",
     neighbors: id === "japan" ? neighbors(collection.geometries) : [] };

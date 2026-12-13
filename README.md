@@ -76,6 +76,9 @@ shikuty/
 │   │   ├── 07_topojson_convert.sh
 │   │   ├── 08_validate.py
 │   │   ├── build_web_maps.mjs   # 画面用の地図データを作る
+│   │   ├── export_insets.mjs    # 別枠の離島の元の範囲と倍率
+│   │   ├── fetch_dem.py         # 標高タイルを取る
+│   │   ├── build_relief.py      # 標高の絵を作る
 │   │   └── patch_yomigana.py    # API 用 TopoJSON によみがなを付ける
 │   └── data/
 │       ├── ref/                 # 参照データ（政令市区名・よみがな 169件）
@@ -128,6 +131,27 @@ node scripts/build_web_maps.mjs <N03-20260101.geojson のパス> 2026
 - 政令市の区は 1 つの市にまとめる。同じ名前の町村が同じ地図にあるときだけ、県名か郡名（`of`）を添える
 - `groups` は引きで見たときの名前。全国は地方名（中部は北陸・甲信・東海に分ける）、地方の地図は県名
 - 年ごとにフォルダーを分けている。別の年の N03 を同じスクリプトに渡せば、その年の地図が増える
+
+### 標高の絵（ピースの中の地形）
+
+ピースの塗りは、地図ごとに作った標高の絵（標高の色・北西からの陰影・等高線）に差し替わる。絵が無い地図、読み込み前、読み込みに失敗したときは今までの色のまま。
+
+```bash
+cd data-pipeline
+node scripts/export_insets.mjs data/interim/base-2026.msx          # 別枠の離島の元の範囲と倍率 → data/ref/inset_sources.json
+uv run scripts/fetch_dem.py --dry-run                              # 必要なタイルの枚数と見込みの大きさだけ出す（通信しない）
+uv run scripts/fetch_dem.py --out data/dem                         # タイルを取る（逐次・1 秒間隔。ある物は飛ばす）
+uv run scripts/build_relief.py --dem data/dem                      # apps/web/src/maps/2026/relief/<id>.webp を作る
+uv run scripts/build_relief.py --synthetic --out /tmp/relief       # 合成の標高で見た目だけ確かめる（コミットしない）
+uv run --with pytest --with pillow --with numpy pytest --noconftest tests/test_relief.py
+```
+
+- 標高は国土地理院の標高タイル `dem_png`（基盤地図情報数値標高モデル 10m メッシュ、ズーム 1〜14、PNG 256×256 で 1 枚約 100KB）。画素値 `R*65536+G*256+B` を 2^23 で符号付きにして 0.01 倍が標高（m）で、`(128,0,0)` は無効値
+- 地図の `merc` で Web メルカトルに戻して標高を引く。別枠の離島は位置と縮尺が変わっているので、`export_insets.mjs` が元の範囲と倍率を逆に求めておく（`build_web_maps.mjs` の島の定義と同じものを持つので、島を足したらここも直す）
+- 絵は長辺 2000px、1 枚 300KB 以内（超えるときは画質を下げる）。等高線の間隔は地図の細かさで 100・200・500m。海は透明
+- 画面側は `relief.ts`。地図の座標にそろえた SVG の `pattern` を作り、`.piece-fill` の塗りに使う。ピース・置きっぱなし・ドラッグ中のゴースト・トレイの形のどれにも、そのピースの場所の絵が出る
+- 利用の決まり：出典は「地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成」と書く（国土地理院コンテンツ利用規約）。画面では地図の左上に短い出典を出している。大量取得についての決まりは標高タイルの公式ページには書かれていないので、道具は 1 枚ずつ・間隔を空けて取り、手元に保存して二度取らないようにしている
+- 公式ページ：[標高タイル一覧](https://maps.gsi.go.jp/development/ichiran.html#dem)、[標高タイルの詳細仕様](https://maps.gsi.go.jp/development/demtile.html)
 
 `scripts/01〜08` と `patch_yomigana.py` は、API（PostGIS と `/api/v1/topojson`）のデータを作るためのもの。こちらは 2024年版のまま。
 
