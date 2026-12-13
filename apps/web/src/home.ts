@@ -1,0 +1,90 @@
+import { counts, mapName, openMap, regionId, validMap } from "./maps.ts";
+import { mapView, type MapView } from "./map-view.ts";
+import { PREFECTURES } from "./prefectures.ts";
+import { REGIONS } from "./regions.ts";
+import { best, cleared, configure, progress, save, settings } from "./store.ts";
+import { formatTime, levels, type Level } from "./rules.ts";
+import { icon } from "./icons.ts";
+
+const scopes = ["japan","region","pref"];
+const descriptions = { easy:"境界線が見える。まちがえると方角を教えます", normal:"境界線だけが見える", hard:"外側の形だけ。ピースの名前は出ません" };
+function segment(name: string, legend: string, values: string[], labels: string[]) {
+  return `<fieldset><legend>${legend}</legend><div class="segment" data-group="${name}">${values.map((v,i) =>
+    `<label><input type="radio" name="${name}" value="${v}"><span>${labels[i]}</span></label>`).join("")}</div></fieldset>`;
+}
+export function mount(root: HTMLElement, _params: object) {
+  const controller = new AbortController(), {signal} = controller;
+  const s = settings();
+  let id = validMap(s.map) ? s.map : "japan", level = s.level, scope = id.split("-")[0];
+  let pref = scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
+  let region = scope === "region" ? id : regionId(pref.slice(5));
+  const records = new Map(PREFECTURES.map(p => [p.code,cleared("pref-"+p.code)]));
+  root.innerHTML = `<main class="home"><header class="brand">${icon("map")}シクティ</header>
+    <h1>日本地図を、手で覚える。</h1><div class="home-grid">
+    <div class="scope-block">${segment("scope","遊ぶ範囲",scopes,["全国","地方","都道府県"])}</div>
+    <section class="atlas"><div class="home-map map-host"></div><div class="atlas-caption"><strong class="atlas-name"></strong><span>クリアした都道府県 <b>${[...records.values()].filter(Boolean).length}</b> / 47</span></div><select class="map-select" aria-label="遊ぶ地図"></select></section>
+    <section class="settings">
+    ${segment("level","むずかしさ",levels,["かんたん","ふつう","むずかしい"])}<p class="description"></p>
+    <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
+    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、2026年1月1日時点）を加工して作成。離島は別枠に移し、一部の小さな島は省いています。</footer></main>`;
+  const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
+  let view: MapView | undefined;
+  function update() {
+    for (const [name, values, value] of [["scope",scopes,scope],["level",levels,level]] as const) {
+      const group = root.querySelector<HTMLElement>(`[data-group="${name}"]`)!;
+      group.style.setProperty("--index", String((values as string[]).indexOf(value)));
+      group.querySelector<HTMLInputElement>(`[value="${value}"]`)!.checked = true;
+    }
+    select.hidden = scope === "japan"; select.replaceChildren();
+    if (scope === "region") REGIONS.forEach((_,i) => { const key = "region-"+(i+1); select.add(new Option(mapName(key),key)); });
+    if (scope === "pref") for (const [i,r] of REGIONS.entries()) {
+      const group = document.createElement("optgroup"); group.label = mapName("region-"+(i+1));
+      for (const code of r.prefCodes) group.append(new Option(mapName("pref-"+code),"pref-"+code));
+      select.append(group);
+    }
+    select.value = id;
+    if (view) view.canvas.dataset.scope = scope;
+    for (const [code,node] of view?.nodes ?? []) {
+      node.setAttribute("class",`piece record-${records.get(code)}`);
+      node.classList.toggle("chosen", scope === "japan" || (scope === "pref" ? id === "pref-"+code : regionId(code) === id));
+      node.querySelector("title")!.textContent = scope === "region" ? mapName(regionId(code)) : mapName("pref-"+code);
+    }
+    const atlasName = root.querySelector<HTMLElement>(".atlas-name")!;
+    atlasName.hidden = scope !== "japan";
+    atlasName.textContent = mapName(id);
+    root.querySelector(".description")!.textContent = descriptions[level];
+    const saved = progress(id, level), record = best(id, level);
+    root.querySelector(".stats")!.textContent = record !== null ? "自己ベスト "+formatTime(record) : "";
+    start.href = "#/play/"+id+"/"+level;
+    const detail = saved ? `つづき ${saved.placed.length} / ${counts[id]}` : `${counts[id]}ピース`;
+    start.innerHTML = `<span>${mapName(id).replace(/地方$/, "")}<small>${detail}</small></span>${icon("arrow")}`;
+    root.querySelector<HTMLButtonElement>(".reset")!.hidden = !saved;
+    root.querySelector<HTMLAnchorElement>(".look-link")!.href = "#/look/"+id;
+  }
+  function setMap(key: string) {
+    id = key;
+    if (scope === "pref") { pref = id; region = regionId(id.slice(5)); }
+    if (scope === "region") { region = id; if (regionId(pref.slice(5)) !== region) pref = "pref-"+REGIONS[Number(id.slice(7))-1].prefCodes[0]; }
+    configure({map:id,level}); update();
+  }
+  root.addEventListener("change", e => {
+    const el = e.target;
+    if (el === select) setMap(select.value);
+    if (!(el instanceof HTMLInputElement)) return;
+    if (el.name === "level") level = el.value as Level;
+    else scope = el.value;
+    setMap(scope === "pref" ? pref : scope === "region" ? region : "japan");
+  }, {signal});
+  root.querySelector(".reset")!.addEventListener("click", () => { save(id,level,null); start.click(); }, {signal});
+  const host = root.querySelector<HTMLElement>(".home-map")!;
+  openMap(host,"japan",signal,data => {
+    view = mapView(host,data,"home",false,signal);
+    view.canvas.addEventListener("click", e => {
+      const code = (e.target as Element).closest(".piece")?.getAttribute("data-id");
+      if (code && scope !== "japan") setMap(scope === "pref" ? "pref-"+code : regionId(code));
+    }, {signal});
+    update();
+  });
+  update();
+  return () => controller.abort();
+}
