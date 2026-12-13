@@ -8,33 +8,18 @@
 
 ## 機能
 
-### ゲームモード
-
-| モード | 内容 | ピース数 |
+| 遊ぶ範囲 | 内容 | ピース数 |
 |--------|------|---------|
-| **全国モード** | 47都道府県を日本地図に配置 | 47 |
-| **地方モード** | 8地方から選択して市区町村を配置 | 95〜355 |
-| **県内モード** | 都道府県を選択して市区町村を配置 | 10〜194 |
+| **全国** | 47都道府県を日本地図に置く | 47 |
+| **地方** | 8地方から選び、市区町村を置く | 95〜355 |
+| **都道府県** | 都道府県を選び、市区町村を置く | 15〜194 |
 
-### 選択UI
-- **地図から選ぶ**: インタラクティブな日本地図をクリック/タップして選択
-  - 地方マップ: 8地方を色分け、ホバーで地方全体をハイライト
-  - 都道府県マップ: ホバーで名称ツールチップ、クリックで選択
-- **一覧から選ぶ**: 名称グリッドからテキストで選択（地図と切り替え可能）
-
-### ゲームプレイ
-- **3段階の難易度**: かんたん / ふつう / むずかしい
-  - スナップ距離・ゴースト表示・境界線の太さが変化
-  - かんたん: 地理的位置を参考にした初期配置・時間経過で段階的ヒント点滅
-- **ホバーツールチップ**: 市区町村名＋よみがな表示（政令市は「京都市北区」形式）
-- **完成形プレビュー**: 挑戦前に答えを確認可能
-- **模範解答表示**: ゲーム中に完成形をヒントとして表示
-- **配置ラベル**: ピースを置くと名称ラベルを表示（clipPathで境界内に自動収縮）
-- **パン&ズーム**: 0.5〜8倍ズームで細かい地域も確認可能
-
-### UI / UX
-- **レスポンシブ対応**: PC / タブレット / スマホ
-- スマホ: ドラッグ中に画面上部に市区町村名を表示
+- **置き方は3つ**: ドラッグ、タップで選んで地図をタップ、キーボード（矢印と Enter）
+- **トレイ**: まだ置いていないピースを重ならないように並べる。かんたんは北から順、ふつうは50音順、むずかしいは順不同で名前なし。60ピースを超える地図では名前・よみがなで探せる
+- **ヒント**: 正しい場所の輪郭が光り、小さい場所には自動で寄る
+- **つづきから**: 1ピース置くごとに端末の中へ保存。自己ベストとクリアした都道府県も残る
+- **眺める**: 完成した地図で名前とよみがなを確かめられる
+- 離島（伊豆・小笠原、トカラ・奄美、沖縄の各列島）は別枠に入れて1画面に収めている
 
 ---
 
@@ -42,8 +27,8 @@
 
 | レイヤー | 技術 |
 |---------|------|
-| フロントエンド | Vite + TypeScript + D3.js v7 + topojson-client |
-| API | Ruby on Rails 7.2 (API mode) + blueprinter |
+| フロントエンド | Vite + TypeScript + D3.js v7 + topojson-client（地図データも同梱する静的サイト） |
+| API | Ruby on Rails 7.2 (API mode) + blueprinter（画面からは使っていない） |
 | DB | PostGIS 16-3.5 (Docker) |
 | データパイプライン | Python 3.10 + mapshaper + Node.js |
 | インフラ | Docker + GHCR + nginx-proxy + Let's Encrypt |
@@ -66,12 +51,15 @@ shikuty/
 │   │   └── Dockerfile
 │   └── web/                  # フロントエンド (Vite + TypeScript)
 │       ├── src/
-│       │   ├── engine.ts        # パズルエンジン・D3描画
-│       │   ├── screens.ts       # 画面遷移・選択UI
-│       │   ├── map-selector.ts  # インタラクティブ日本地図
-│       │   ├── prefectures.ts
-│       │   ├── regions.ts
-│       │   └── style.css
+│       │   ├── main.ts          # 画面の行き来（hash ルート）
+│       │   ├── home.ts          # ホーム
+│       │   ├── play.ts          # 遊ぶ画面
+│       │   ├── look.ts          # 完成した地図を眺める画面
+│       │   ├── map-view.ts      # 地図の描画・ズーム・地名
+│       │   ├── tray.ts          # ピースの置き場
+│       │   ├── rules.ts         # 判定・並び・時間（DOM に触らない）
+│       │   ├── store.ts         # 端末内の保存
+│       │   └── maps/<年>/       # 地図データ（生成物）
 │       └── Dockerfile
 ├── data-pipeline/            # 国土数値情報 → TopoJSON 変換
 │   ├── scripts/
@@ -83,7 +71,8 @@ shikuty/
 │   │   ├── 06_load_postgis.py
 │   │   ├── 07_topojson_convert.sh
 │   │   ├── 08_validate.py
-│   │   └── patch_yomigana.py    # よみがなパッチ（政令市対応）
+│   │   ├── build_web_maps.mjs   # 画面用の地図データを作る
+│   │   └── patch_yomigana.py    # API 用 TopoJSON によみがなを付ける
 │   └── data/
 │       ├── ref/                 # 参照データ（政令市区名・よみがな 169件）
 │       └── output/topojson/     # 生成済みTopoJSON
@@ -106,58 +95,35 @@ shikuty/
 ### 開発環境の起動
 
 ```bash
-# 1. PostGIS 起動（port 54321）
-docker compose up -d
-
-# 2. Rails API
-cd apps/api
-bundle install
-bin/rails db:setup
-bin/rails server
-# → http://localhost:3000
-
-# 3. フロントエンド（別ターミナル）
 cd apps/web
 npm install
 npm run dev
 # → http://localhost:5180
+npm test
 ```
 
-> フロントエンドの `/api` リクエストは Vite の `server.proxy` 設定で `localhost:3000` に転送されます。
+API を動かすときだけ、PostGIS（`docker compose up -d`、port 54321）と `apps/api` の `bundle install && bin/rails db:setup && bin/rails server` が要る。画面は API なしで動く。
 
 ---
 
-## データパイプライン
+## 地図データ
 
-国土数値情報 N03（行政区域）2024年版をもとに以下の手順でデータを生成します。
+画面用の地図は、国土数値情報 N03（行政区域）の GeoJSON から 1 本のスクリプトで作る。
 
 ```bash
 cd data-pipeline
-
-# Python 依存ライブラリのインストール
-pip install -r requirements.txt
-
-# パイプライン実行（順番に）
-python scripts/01_download.py           # N03シェープファイルをダウンロード
-python scripts/02_clean_boundaries.py   # 境界クリーニング・dissolve（124,133 → 1,905市区町村）
-python scripts/03_simplify.py           # mapshaper Visvalingam で約88%削減
-python scripts/04_elevation_stats.py    # 標高統計を付与（オプション）
-python scripts/05_export.py             # GeoJSON エクスポート
-python scripts/06_load_postgis.py       # PostGIS にロード
-bash  scripts/07_topojson_convert.sh    # TopoJSON 生成
-python scripts/08_validate.py           # 検証
-
-# よみがなパッチ（政令市20市・169区のよみがなを付与）
-python scripts/patch_yomigana.py
+npm ci
+node scripts/build_web_maps.mjs <N03-20260101.geojson のパス> 2026
+# → apps/web/src/maps/2026/{japan,region-1..8,pref-01..47}.json と catalog.json
 ```
 
-### 生成されるTopoJSON
+- 元データは [国土数値情報 N03](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html) の 2026年1月1日時点。よみがな（`data/ref/municipality_yomi.json`）は総務省「全国地方公共団体コード」（2024年1月1日時点の団体）から作成し、表に無い北方領土の6村は手で足した
+- 形は地図ごとに、長辺の約 1/2500 より細かい凹凸だけを省く。座標は Web メルカトルを長辺 1000 の画面座標に直したもので、`merc`（左端 X・上端 Y・倍率）で元に戻せる。Web メルカトルの標高タイルなどを重ねるときに使う
+- 離島は別枠に移す（縮尺は枠ごとに変えている）。長辺の 1/600 四方より小さい島と、尖閣諸島・沖ノ鳥島・南鳥島・硫黄列島などの離れた無人島は省く。全国の地図では小笠原諸島も省く
+- 「所属未定地」はピースにせず、まわりの陸地として描く
+- 年ごとにフォルダーを分けている。別の年の N03 を同じスクリプトに渡せば、その年の地図が増える
 
-| ファイル | 用途 | サイズ |
-|---------|------|--------|
-| `japan.topojson` | 全市区町村（地方・県内モード） | 720KB（gzip: 156KB） |
-| `prefectures.topojson` | 47都道府県のみ（全国モード・地図UI） | 52KB |
-| `prefectures/{code}.topojson` | 都道府県別（県内モード） | 各数〜30KB |
+`scripts/01〜08` と `patch_yomigana.py` は、API（PostGIS と `/api/v1/topojson`）のデータを作るためのもの。こちらは 2024年版のまま。
 
 ---
 
@@ -201,7 +167,15 @@ CREATE TABLE municipalities (
 
 Dockerイメージタグ（`ghcr.io/torifo/shikuty-web`）と対応する機能を記載します。
 
-### v0.3.2 — 地図選択UI（現在）
+### v1.0.0 — 地図と画面の作り直し（現在）
+
+- 地図を 2026年版の N03 から作り直し。1ピースの輪郭が真ん中の値で 11 点しかなかったのを細かくし、横に伸びていた形も直した
+- 抜けていた利島村・青ヶ島村・姫島村・粟国村・渡名喜村を追加。浜松市の3区と大阪市の2区に区の名前が出ていなかったのを修正
+- よみがなを全市区町村に付け、大阪市・京都市の15区で間違っていたよみを修正
+- トレイ・タップで置く・キーボード・つづきから・自己ベスト・ブラウザの戻るに対応
+- 画面が API を使わない静的サイトになった
+
+### v0.3.2 — 地図選択UI
 `df15483`
 
 - 地方・都道府県選択画面に「地図」「一覧」タブを追加
@@ -261,27 +235,16 @@ ghcr.io/torifo/shikuty-api   # Rails API
 
 ### Web のビルド＆デプロイ
 
+VPS ではビルドしない。手元で amd64 向けに作って置き場に上げ、VPS で取り直す。
+
 ```bash
-# ビルド & タグ付け
-cd apps/web
-docker build -t ghcr.io/torifo/shikuty-web:latest \
-             -t ghcr.io/torifo/shikuty-web:vX.Y.Z .
-
-# プッシュ
-docker push ghcr.io/torifo/shikuty-web:latest
+docker build --platform linux/amd64 -t ghcr.io/torifo/shikuty-web:latest -t ghcr.io/torifo/shikuty-web:vX.Y.Z apps/web
 docker push ghcr.io/torifo/shikuty-web:vX.Y.Z
+docker push ghcr.io/torifo/shikuty-web:latest
 
-# VPS で更新
-ssh root@<VPS_IP>
-docker pull ghcr.io/torifo/shikuty-web:latest
-docker stop shikuty-web && docker rm shikuty-web
-docker run -d --name shikuty-web \
-  --network global-proxy-network \
-  --network shikuty_internal \
-  -e VIRTUAL_HOST=shikuty.opus.riumu.net \
-  -e LETSENCRYPT_HOST=shikuty.opus.riumu.net \
-  --restart unless-stopped \
-  ghcr.io/torifo/shikuty-web:latest
+# VPS の compose のフォルダーで
+docker compose -f docker-compose.prod.yml pull web
+docker compose -f docker-compose.prod.yml up -d --no-deps web
 ```
 
 ### インフラ構成
@@ -294,15 +257,16 @@ Internet
               └── shikuty-db-prod (PostGIS 16-3.5)
 ```
 
-TopoJSONファイルは VPS の `/opt/shikuty/data/topojson/` に配置し、APIコンテナに読み取り専用でマウントします。
+API が返す TopoJSON は VPS の `/opt/shikuty/data/topojson/` に配置し、APIコンテナに読み取り専用でマウントします。
 
 ---
 
 ## データソース
 
-- [国土数値情報 行政区域データ (N03)](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2024.html) — 2024年版
+- [国土数値情報 行政区域データ (N03)](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html) — 画面は 2026年版、API は 2024年版
   - 国土交通省 国土政策局 国土情報課 提供
   - ライセンス: [国土数値情報利用規約](https://nlftp.mlit.go.jp/ksj/other/agreement.html)
+- [総務省 全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) — よみがな
 
 ---
 
