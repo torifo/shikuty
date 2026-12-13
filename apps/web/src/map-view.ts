@@ -229,6 +229,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
+    focus: centerOn, zoom: () => transform.k,
     onChange(callback: () => void) { onViewChange = callback; },
     labelVisible(id: string) { return texts.get(id)?.el.style.visibility === ""; },
     reveal(point: Point) {

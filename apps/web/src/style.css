@@ -73,7 +73,9 @@ legend { padding:0; margin-bottom:12px; font-size:20px; font-weight:700 }
 .scope-block .segment small { display:block; font-size:12px; font-weight:500; color:var(--sub) }
 .eras { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; font-size:13px }
 .era { border:1px solid var(--line); border-radius:var(--r); padding:3px 12px; color:var(--sub) }
-.era.now { border-color:var(--main); background:var(--card); color:var(--main); font-weight:700 }
+.era.now,.era[aria-pressed="true"] { border-color:var(--main); background:var(--card); color:var(--main); font-weight:700 }
+button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
+button.era[aria-pressed="true"] { font-weight:700 }
 .era small { margin-left:8px; font-size:12px; font-weight:700; color:var(--accent-ink) }
 .description,.stats { font-size:14px; color:var(--sub) }
 .description { margin-top:10px }

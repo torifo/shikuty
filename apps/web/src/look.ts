@@ -1,22 +1,36 @@
-import { mapName, openMap, pieceName } from "./maps.ts";
+import { mapName, openMap, pieceName, yearLabel, years } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { configure, settings } from "./store.ts";
 import { arrange } from "./rules.ts";
 import { icon } from "./icons.ts";
 
-export function mount(root: HTMLElement, {id}: {id: string}) {
+// 昔と今を切り替えるとき、見ている場所（Web メルカトルの座標）と倍率を次の画面へ持ち越す
+let carry: { x: number; y: number; k: number } | null = null;
+
+export function mount(root: HTMLElement, {year,id}: {year: string; id: string}) {
   const controller = new AbortController(), {signal} = controller;
   let {kana,level} = settings();
+  configure({year});
   root.innerHTML = `<main class="look"><header class="bar"><a class="back" href="#/" aria-label="ホームへ">${icon("back")}</a><h1>${mapName(id)}</h1>
-    <a class="button primary" href="#/play/${id}/${level}">ピースを置く</a></header><div class="map-host"></div></main>`;
+    <a class="button primary" href="#/play/${year}/${id}/${level}">ピースを置く</a></header><div class="map-host"></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!;
-  openMap(host,id,signal,data => {
+  openMap(host,year,id,signal,data => {
     const view = mapView(host,data,"look",signal);
+    if (carry) {
+      const [x0,y0,scale] = data.merc;
+      view.focus(carry.k,[(carry.x-x0)*scale,(y0-carry.y)*scale]); carry = null;
+    }
     view.canvas.setAttribute("aria-label",mapName(id)+"の完成した地図。左右の矢印で地名を選択、プラスとマイナスで拡大・縮小、0で全体表示");
-    host.insertAdjacentHTML("beforeend",'<div class="map-tools"><button class="kana">かな</button></div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>');
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${years().length > 1 ? years().map(y => `<button data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("") : ""}</div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
     const button = host.querySelector<HTMLButtonElement>(".kana")!, info = host.querySelector<HTMLElement>(".place-info")!;
     function update() { view.setKana(kana); button.setAttribute("aria-pressed",String(kana)); }
     button.addEventListener("click",() => { kana = !kana; configure({kana}); update(); },{signal});
+    host.querySelectorAll<HTMLButtonElement>("[data-year]").forEach(b => b.addEventListener("click",() => {
+      if (b.dataset.year === year) return;
+      const [vx,vy] = view.local([view.canvas.clientWidth/2,view.canvas.clientHeight/2]), [x0,y0,scale] = data.merc;
+      carry = { x:x0+vx/scale, y:y0-vy/scale, k:view.zoom() };
+      location.hash = "#/look/"+b.dataset.year+"/"+id;
+    },{signal}));
     let active: string | null = null;
     const order = arrange(data.pieces, "easy");
     function highlight(key: string | null) {
@@ -27,7 +41,7 @@ export function mount(root: HTMLElement, {id}: {id: string}) {
       const node = view.nodes.get(key)!, p = data.pieces.find(p => p.id === key)!;
       node.parentElement!.append(node); node.classList.add("raised");
       info.querySelector("strong")!.textContent = pieceName(p);
-      info.querySelector("span")!.textContent = p.yomi;
+      info.querySelector("span")!.textContent = [p.yomi !== p.name ? p.yomi : "", p.now ? "今の"+p.now : ""].filter(Boolean).join("　");
     }
     const pick = (e: Event) => highlight((e.target as Element).closest(".piece")?.getAttribute("data-id") ?? null);
     view.canvas.addEventListener("keydown", e => {

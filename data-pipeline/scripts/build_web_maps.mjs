@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// 使い方: node scripts/build_web_maps.mjs <N03-YYYYMMDD.geojson> <年>  → apps/web/src/maps/<年>/*.json
+// 使い方: node scripts/build_web_maps.mjs <N03.geojson|.shp ...> <年> [--now=<今の N03.geojson>] [--date=2000年10月1日] [--note=見本]
+//   → apps/web/src/maps/<年>/*.json。県ごとのファイルしか無い年は 47 本を並べて渡す（shp の文字コードは --encoding=shiftjis）。
+//   --now を付けると、昔の自治体が今のどの市区町村に入るかを各ピースの now に入れる。--date・--note は era.json（画面の注記）になる。
 // 座標は Web メルカトルを長辺 1000 の画面座標（y は下向き）に直したもの。merc で元の座標に戻せる。
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,8 +16,13 @@ const run = promisify(execFile);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MAPSHAPER = join(ROOT, "node_modules/.bin/mapshaper-xl");
 const TMP = join(ROOT, "data/interim/web");
-const [src, year] = process.argv.slice(2);
-if (!src || !/^\d{4}$/.test(year ?? "")) throw new Error("使い方: build_web_maps.mjs <N03.geojson> <年>");
+const args = process.argv.slice(2);
+const opt = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const positional = args.filter((a) => !a.startsWith("--"));
+const year = positional.at(-1), srcs = positional.slice(0, -1);
+if (!srcs.length || !/^\d{4}$/.test(year ?? "")) throw new Error("使い方: build_web_maps.mjs <N03.geojson ...> <年> [--now=<今の N03>]");
+const NOW_SRC = opt("now");
+const encoding = opt("encoding");
 const OUT = join(ROOT, "../apps/web/src/maps", year);
 const YOMI = JSON.parse(readFileSync(join(ROOT, "data/ref/municipality_yomi.json"), "utf8"));
 
@@ -152,17 +159,39 @@ function bestLayout(main, boxes, gap, side) {
   return best.at;
 }
 
-async function base() {
-  const path = join(ROOT, `data/interim/base-${year}.msx`);
+// 2024 年版から政令市の区は N03_005、市名は N03_004。それ以前は N03_003 が政令市名で N03_004 が区名
+const WARD_OF_OLD = `(!$.properties.N03_005 && (${JSON.stringify(CITIES)})[N03_003] && /区$/.test(N03_004))`;
+async function base(files, name) {
+  const path = join(ROOT, `data/interim/base-${name}.msx`);
   if (existsSync(path)) return path;
   await run(MAPSHAPER, [
-    "12gb", "-i", src,
-    "-each", `code = N03_005 ? (${JSON.stringify(CITIES)})[N03_004] : N03_007, pref = N03_001, gun = N03_003, city = N03_004`,
+    "12gb", "-i", ...files, ...(files.length > 1 ? ["combine-files"] : []), ...(encoding ? [`encoding=${encoding}`] : []),
+    ...(files.length > 1 ? ["-merge-layers"] : []),
+    "-each", `code = $.properties.N03_005 ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : N03_007, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : N03_004`,
     "-dissolve", "code", "copy-fields=pref,gun,city",
     "-proj", "webmercator", "-simplify", "interval=20", "visvalingam", "planar", "keep-shapes", "-clean", "rewind", "-o", path,
   ]);
   return path;
 }
+
+// 昔のピースの代表点が、今の版のどの市区町村に入るか（code → { ncode, ncity }）。--now が無いときは空
+const NOW = new Map();
+async function joinNow(oldBase) {
+  const nowBase = await base([NOW_SRC], "now-" + NOW_SRC.split("/").pop());
+  const out = join(TMP, "now-join.json");
+  // .msx は 1 本ずつしか読めないので、GeoJSON にして並べる
+  const [oldJson, nowJson] = [join(TMP, "old.geojson"), join(TMP, "now.geojson")];
+  await run(MAPSHAPER, ["8gb", "-i", oldBase, "-o", oldJson, "format=geojson"], { maxBuffer: 1 << 26 });
+  await run(MAPSHAPER, ["8gb", "-i", nowBase, "-o", nowJson, "format=geojson"], { maxBuffer: 1 << 26 });
+  await run(MAPSHAPER, [
+    "8gb", "-i", oldJson, nowJson, "combine-files", "-rename-layers", "old,now",
+    "-rename-fields", "ncode=code,ncity=city", "target=now",
+    "-points", "inner", "target=old", "-join", "now", "fields=ncode,ncity", "target=old",
+    "-o", out, "target=old", "format=json",
+  ], { maxBuffer: 1 << 26 });
+  for (const r of JSON.parse(readFileSync(out, "utf8"))) if (r.ncode) NOW.set(r.code, r);
+}
+const nowCode = (code) => NOW.get(code)?.ncode ?? code;
 
 const inCodes = (codes) => `${JSON.stringify(codes)}.indexOf(code) >= 0`;
 
@@ -175,7 +204,7 @@ async function build(file, basePath, extents) {
   // 主な範囲（別枠を除いたピースの外接枠）を、土台データの外接枠から先に求める
   const main = [Infinity, Infinity, -Infinity, -Infinity];
   for (const e of extents) {
-    if (!file.prefs.includes(e.code.slice(0, 2)) || e.code.endsWith("000") || insetOf(e.code)) continue;
+    if (!file.prefs.includes(e.code.slice(0, 2)) || e.code.endsWith("000") || insetOf(nowCode(e.code))) continue;
     if (file.dropSouthOf && e.code.startsWith(file.dropSouthOf.prefix) && e.b[1] < my(file.dropSouthOf.lat)) continue;
     main[0] = Math.min(main[0], e.b[0]); main[1] = Math.min(main[1], e.b[1]);
     main[2] = Math.max(main[2], e.b[2]); main[3] = Math.max(main[3], e.b[3]);
@@ -209,7 +238,7 @@ async function build(file, basePath, extents) {
   // 別枠：japan は左上の海、ほかは下か横のうち、全体がいちばん大きく見える並べ方を選ぶ
   const gap = size * 0.02, inner = size * 0.018, labelH = size * 0.035;
   const boxes = insets.map((s) => {
-    const group = pieces.filter((f) => insetOf(file.byPref ? f.properties.key + "999" : f.properties.code) === s);
+    const group = pieces.filter((f) => insetOf(file.byPref ? f.properties.key + "999" : nowCode(f.properties.code)) === s);
     if (s.clip) {
       const [w, so, e, n] = [mx(s.clip[0]), my(s.clip[1]), mx(s.clip[2]), my(s.clip[3])];
       for (const f of group) keepPolys(f, (px, py) => px > w && px < e && py > so && py < n);
@@ -243,11 +272,15 @@ async function build(file, basePath, extents) {
     const p = f.properties;
     const name = file.byPref ? p.pref : p.city;
     const id = file.byPref ? p.key : p.code;
-    const yomi = YOMI[id];
-    if (!yomi) throw new Error(`よみがなが無い: ${id} ${name}`);
+    // 昔の版は、今と同じ名前のときだけ今のよみがなを使う（コードの使い回しで取り違えないため）。無ければ漢字のまま
+    const n = NOW.get(id);
+    const yomi = NOW_SRC && !file.byPref ? (n?.ncity === name ? YOMI[n.ncode] : undefined) : YOMI[id];
+    if (!yomi && !NOW_SRC) throw new Error(`よみがなが無い: ${id} ${name}`);
+    if (!yomi) noYomi.set(id, name);
     f.pref = p.pref;
     f.gun = p.gun;
-    f.properties = { id, name, yomi };
+    f.properties = { id, name, yomi: yomi ?? name };
+    if (n && n.ncity !== name && !file.byPref) f.properties.now = n.ncity;
   }
   // 同じ名前の町村があるときだけ、県名（同じ県の中なら郡名）を添える
   for (const f of pieces) {
@@ -295,7 +328,9 @@ async function build(file, basePath, extents) {
 
 mkdirSync(TMP, { recursive: true });
 mkdirSync(OUT, { recursive: true });
-const basePath = await base();
+const noYomi = new Map();
+const basePath = await base(srcs, year);
+if (NOW_SRC) await joinNow(basePath);
 const extPath = join(TMP, "extents.json");
 await run(MAPSHAPER, ["8gb", "-i", basePath, "-each", "b = this.bounds", "-o", extPath, "format=json"], { maxBuffer: 1 << 26 });
 const extents = JSON.parse(readFileSync(extPath, "utf8"));
@@ -316,4 +351,7 @@ for (const kind of ["pref-", "region-"]) {
 done.sort((a, b) => a.id.localeCompare(b.id));
 writeFileSync(join(OUT, "catalog.json"), JSON.stringify(Object.fromEntries(done.map((d) => [d.id, d.n]))));
 for (const d of done) console.log(`${d.id}\t${d.n} ピース\t${d.kb} KB`);
+if (NOW_SRC) console.log(`今の市区町村に入らなかった（海の上など）: ${extents.filter((e) => !e.code.endsWith("000") && !NOW.has(e.code)).length} 件`);
+if (noYomi.size) console.log(`よみがなが無い自治体 ${noYomi.size} 件（画面では漢字のまま）:\n` + [...noYomi].map(([id, name]) => `${id} ${name}`).join("\n"));
+if (opt("date") || opt("note")) writeFileSync(join(OUT, "era.json"), JSON.stringify({ date: opt("date"), note: opt("note") }));
 rmSync(TMP, { recursive: true });

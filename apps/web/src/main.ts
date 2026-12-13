@@ -2,24 +2,26 @@ import "./style.css";
 import * as home from "./home.ts";
 import * as play from "./play.ts";
 import * as look from "./look.ts";
-import { mapName, validMap } from "./maps.ts";
+import { LEGACY_YEAR, latestYear, mapName, validMap, yearLabel } from "./maps.ts";
 import { levels, type Level } from "./rules.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 let cleanup: (() => void) | undefined, version = 0;
 function route() {
-  const match = /^#\/(play|look)\/([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
-  const valid = match && validMap(match[2]) && (match[1] === "play" ? levels.includes(match[3] as Level) : !match[3]);
+  // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>。年の無い形は 2026 として開く
+  const match = /^#\/(play|look)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
+  const year = match?.[2] ?? LEGACY_YEAR;
+  const valid = match && validMap(year, match[3]) && (match[1] === "play" ? levels.includes(match[4] as Level) : !match[4]);
   if (!valid && location.hash !== "#/") history.replaceState(null,"","#/");
-  const kind = valid ? match[1] : "home", id = valid ? match[2] : "japan";
-  const level = valid ? match[3] as Level : "easy";
+  const kind = valid ? match[1] : "home", id = valid ? match[3] : "japan";
+  const level = valid ? match[4] as Level : "easy";
   const current = ++version;
   cleanup?.(); cleanup = undefined;
   function render() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
-    document.title = kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
-    cleanup = kind === "play" ? play.mount(root,{id,level,restart:route}) : kind === "look" ? look.mount(root,{id}) : home.mount(root,{});
+    document.title = kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
+    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!;
       heading.tabIndex = -1; heading.focus({preventScroll:true});

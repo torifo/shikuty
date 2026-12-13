@@ -1,15 +1,16 @@
 import { cleanLoose, levels, type Level, type Point } from "./rules.ts";
-import { MAP_YEAR } from "./maps.ts";
+import { LEGACY_YEAR } from "./maps.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
 
 export interface Progress { order: string[]; placed: string[]; loose: Record<string, Point>; seconds: number; hints: number }
-interface Settings { map: string; level: Level; kana: boolean; introduced: boolean }
+interface Settings { year: string; map: string; level: Level; kana: boolean; introduced: boolean }
 const fallback = new Map<string, string>();
-const prefix = "shikuty:" + MAP_YEAR + ":";
+// 記録・途中の保存は年ごと（shikuty:<年>:…）。設定は年をまたいで共通で、年を持たなかった頃の 2026 の設定も読む
+const SETTINGS = "shikuty:settings", LEGACY_SETTINGS = "shikuty:" + LEGACY_YEAR + ":settings";
 function read(key: string): unknown {
   try {
-    const value = fallback.get(key) ?? localStorage.getItem(prefix + key);
+    const value = fallback.get(key) ?? localStorage.getItem(key);
     return value ? JSON.parse(value) : null;
   } catch { return null; }
 }
@@ -17,20 +18,22 @@ function write(key: string, value: unknown) {
   const json = JSON.stringify(value);
   fallback.set(key, json);
   try {
-    if (value === null) localStorage.removeItem(prefix + key);
-    else localStorage.setItem(prefix + key, json);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, json);
     fallback.delete(key);
   } catch { /* Storage can be unavailable even after a successful read. */ }
 }
+const slot = (year: string, key: string) => "shikuty:" + year + ":" + key;
 export function settings(): Settings {
-  const s = read("settings") as Partial<Settings> | null;
-  return { map: typeof s?.map === "string" ? s.map : "japan", level: levels.includes(s?.level as Level) ? s!.level! : "normal",
+  const s = (read(SETTINGS) ?? read(LEGACY_SETTINGS)) as Partial<Settings> | null;
+  return { year: typeof s?.year === "string" ? s.year : "",
+    map: typeof s?.map === "string" ? s.map : "japan", level: levels.includes(s?.level as Level) ? s!.level! : "normal",
     kana: s?.kana === true, introduced: s?.introduced === true };
 }
-export function configure(change: Partial<Settings>) { write("settings", { ...settings(), ...change }); }
+export function configure(change: Partial<Settings>) { write(SETTINGS, { ...settings(), ...change }); }
 const integer = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-export function progress(map: string, level: Level, ids?: string[], view?: Point): Progress | null {
-  const p = read(`game:${map}:${level}`) as Progress | null;
+export function progress(year: string, map: string, level: Level, ids?: string[], view?: Point): Progress | null {
+  const p = read(slot(year, `game:${map}:${level}`)) as Progress | null;
   if (!p || !Array.isArray(p.order) || !Array.isArray(p.placed)
     || !Number.isFinite(p.seconds) || p.seconds < 0 || !integer(p.hints)) return null;
   const order = new Set(p.order);
@@ -38,32 +41,32 @@ export function progress(map: string, level: Level, ids?: string[], view?: Point
     || new Set(p.placed).size !== p.placed.length || !p.placed.every(id => order.has(id))
     || p.placed.length >= order.size || (ids && (ids.length !== order.size || !ids.every(id => order.has(id))))) return null;
   const loose = cleanLoose(p.loose, order, p.placed, view);
-  if (!p.placed.length && !Object.keys(loose).length) { save(map, level, null); return null; }
+  if (!p.placed.length && !Object.keys(loose).length) { save(year, map, level, null); return null; }
   return { order: p.order, placed: p.placed, loose, seconds: p.seconds, hints: p.hints };
 }
-export function save(map: string, level: Level, p: Progress | null) {
-  write(`game:${map}:${level}`, p && (p.placed.length || Object.keys(p.loose).length) ? p : null);
+export function save(year: string, map: string, level: Level, p: Progress | null) {
+  write(slot(year, `game:${map}:${level}`), p && (p.placed.length || Object.keys(p.loose).length) ? p : null);
 }
-export function best(map: string, level: Level): number | null {
-  const time = read(`best:${map}:${level}`);
+export function best(year: string, map: string, level: Level): number | null {
+  const time = read(slot(year, `best:${map}:${level}`));
   return integer(time) ? time as number : null;
 }
-export function finish(map: string, level: Level, seconds: number) {
-  const record = best(map, level);
+export function finish(year: string, map: string, level: Level, seconds: number) {
+  const record = best(year, map, level);
   const improved = record === null || seconds < record;
-  if (improved) write(`best:${map}:${level}`, seconds);
-  save(map, level, null);
+  if (improved) write(slot(year, `best:${map}:${level}`), seconds);
+  save(year, map, level, null);
   return improved;
 }
-export function cleared(map: string) {
-  return levels.reduce((highest, level, i) => best(map, level) === null ? highest : i + 1, 0);
+export function cleared(year: string, map: string) {
+  return levels.reduce((highest, level, i) => best(year, map, level) === null ? highest : i + 1, 0);
 }
 // 都道府県は地図をどれかの難易度で完成した数。地方は県を全部制覇したか、地方の地図を完成したもの
-export function conquest() {
-  const done = new Set(PREFECTURES.filter(p => cleared("pref-" + p.code)).map(p => p.code));
+export function conquest(year: string) {
+  const done = new Set(PREFECTURES.filter(p => cleared(year, "pref-" + p.code)).map(p => p.code));
   const regions = REGIONS.map((r, i) => {
     const count = r.prefCodes.filter(code => done.has(code)).length;
-    const conquered = count === r.prefCodes.length || cleared("region-" + (i + 1)) > 0;
+    const conquered = count === r.prefCodes.length || cleared(year, "region-" + (i + 1)) > 0;
     return { name: r.name, count: conquered ? r.prefCodes.length : count, total: r.prefCodes.length, conquered };
   });
   return { prefectures: done.size, regions };
