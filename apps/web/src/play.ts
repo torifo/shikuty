@@ -6,19 +6,19 @@ import { icon } from "./icons.ts";
 import { clock } from "./clock.ts";
 import { tray } from "./tray.ts";
 
-export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:Level; restart:()=>void}) {
+export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; id:string; level:Level; restart:()=>void}) {
   const controller = new AbortController(), {signal} = controller;
   const name = mapName(id);
-  configure({map:id,level});
+  configure({year,map:id,level});
   root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="ホームへ">${icon("back")}</a>
     <h1>${name}</h1><span class="count"></span><span class="clock"></span><div class="progress"><i></i></div></header>
     <div class="board"><div class="map-host"></div><aside class="tray" aria-label="ピーストレイ"></aside></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!, side = root.querySelector<HTMLElement>(".tray")!;
   let persist = () => {};
-  openMap(host,id,signal,ready);
+  openMap(host,year,id,signal,ready);
   function ready(data: MapData) {
     const pieces = new Map(data.pieces.map(p => [p.id,p]));
-    const state: Progress = progress(id,level,[...pieces.keys()],data.view) ?? { order:arrange(data.pieces,level),placed:[],loose:{},seconds:0,hints:0 };
+    const state: Progress = progress(year,id,level,[...pieces.keys()],data.view) ?? { order:arrange(data.pieces,level),placed:[],loose:{},seconds:0,hints:0 };
     // away は盤面にあるピース（はまった・置きっぱなし）。loose は置きっぱなしのピースの中心（データ座標）
     const placed = new Set(state.placed), loose = state.loose, away = new Set([...placed,...Object.keys(loose)]);
     const ordered = state.order.map(key => pieces.get(key)!);
@@ -88,7 +88,7 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
     count(); updateKana();
     persist = () => {
       if (done) return;
-      state.seconds = time.seconds(); state.placed = [...placed]; save(id,level,state);
+      state.seconds = time.seconds(); state.placed = [...placed]; save(year,id,level,state);
     };
     function message(text: string) {
       clearTimeout(messageTimer); toast.textContent = text; toast.hidden = false;
@@ -139,10 +139,11 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
       tutorial = false; intro.hidden = true; toast.hidden = true;
       if (wasLoose) { delete loose[p.id]; view.dropLoose(p.id); if (selected === p.id) selectLoose(null); }
       else away.add(p.id);
-      host.querySelector(".sr")!.textContent = p.name+"を置きました"; placed.add(p.id); view.show(p,at); view.labelLayout();
+      host.querySelector(".sr")!.textContent = p.name+"を置きました"+(p.now ? "。今の"+p.now : ""); placed.add(p.id); view.show(p,at); view.labelLayout();
       if (!wasLoose) cards.take(p.id,true);
       count();
-      if (!view.labelVisible(p.id)) message(called(p));
+      if (p.now) message(called(p)+"（今の"+p.now+"）");
+      else if (!view.labelVisible(p.id)) message(called(p));
       navigator.vibrate?.(12);
       if (placed.size === pieces.size) complete(); else loosened();
     }
@@ -211,31 +212,31 @@ export function mount(root: HTMLElement, {id,level,restart}: {id:string; level:L
     }
     function complete() {
       done = true; time.stop(); state.seconds = Math.floor(time.seconds());
-      const improved = finish(id,level,state.seconds);
+      const improved = finish(year,id,level,state.seconds);
       view.magnify(0); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">ホームへ</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p><p class="${improved ? "best-badge" : "stats"}">${improved ? "自己ベスト更新" : "自己ベスト "+formatTime(best(id,level)!)}</p>`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p><p class="${improved ? "best-badge" : "stats"}">${improved ? "自己ベスト更新" : "自己ベスト "+formatTime(best(year,id,level)!)}</p>`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (id === "japan") {
         link.textContent = "都道府県"; link.href = "#/";
         link.addEventListener("click",()=>configure({map:"pref-01"}),{signal});
       } else if (id.startsWith("region-")) {
         const next = "region-"+(Number(id.slice(7))%8+1);
-        link.innerHTML = `<small>次の地方</small>${mapName(next).replace(/地方$/, "")}`; link.href = "#/play/"+next+"/"+level;
+        link.innerHTML = `<small>次の地方</small>${mapName(next).replace(/地方$/, "")}`; link.href = "#/play/"+year+"/"+next+"/"+level;
       } else {
         const next = "pref-"+String(Number(id.slice(5))%47+1).padStart(2,"0");
-        link.href = "#/play/"+next+"/"+level;
+        link.href = "#/play/"+year+"/"+next+"/"+level;
         link.innerHTML = `<small>次の都道府県</small>${mapName(next)}`;
-        void loadMap("japan",signal).then(japan => {
+        void loadMap(year,"japan",signal).then(japan => {
           if (signal.aborted) return;
           const index = japan.pieces.findIndex(p => p.id === id.slice(5));
-          const neighbor = japan.neighbors[index].map(i => "pref-"+japan.pieces[i].id).find(key => !cleared(key));
+          const neighbor = japan.neighbors[index].map(i => "pref-"+japan.pieces[i].id).find(key => !cleared(year,key));
           if (neighbor) {
-            link.href = "#/play/"+neighbor+"/"+level;
+            link.href = "#/play/"+year+"/"+neighbor+"/"+level;
             link.innerHTML = `<small>となり</small>${mapName(neighbor)}`;
           }
         }).catch(()=> { /* Keep the next prefecture link if the neighbors cannot be loaded. */ });

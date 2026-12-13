@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { neighbors } from "topojson-client";
 import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
-import { decodeMap, MAP_YEAR } from "./maps.ts";
+import { decodeMap } from "./maps.ts";
 import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
@@ -60,36 +60,58 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
     setItem:(k:string,v:string)=>values.set(k,v), getItem:(k:string)=>values.get(k) ?? null, removeItem:(k:string)=>values.delete(k)
   }});
-  const map = "pref-06", level = "hard", game = {order:["b","a","c"],placed:["a"],loose:{b:[1,2]},seconds:62.375,hints:2};
-  assert.deepEqual(settings(),{map:"japan",level:"normal",kana:false,introduced:false});
+  const Y = "2026", map = "pref-06", level = "hard", game = {order:["b","a","c"],placed:["a"],loose:{b:[1,2]},seconds:62.375,hints:2};
+  assert.deepEqual(settings(),{year:"",map:"japan",level:"normal",kana:false,introduced:false});
   configure({level:"easy"}); assert.equal(settings().level,"easy");
   configure({map,level,kana:true}); assert.equal(settings().kana,true);
-  save(map,level,game); assert.deepEqual(progress(map,level,["a","b","c"]),game);
-  assert.equal(progress(map,"easy"),null); assert.equal(progress(map,level,["a","c"]),null);
+  save(Y,map,level,game); assert.deepEqual(progress(Y,map,level,["a","b","c"]),game);
+  assert.equal(progress(Y,map,"easy"),null); assert.equal(progress(Y,map,level,["a","c"]),null);
   const gameKey = [...values.keys()].find(k => k.includes("game:"))!;
   const empty = {...game,placed:[],loose:{}};
-  save(map,level,empty); assert.equal(values.has(gameKey),false);
+  save(Y,map,level,empty); assert.equal(values.has(gameKey),false);
   values.set(gameKey,JSON.stringify(empty));
-  assert.equal(progress(map,level),null); assert.equal(values.has(gameKey),false);
-  save(map,level,{...game,placed:[]}); assert.equal(progress(map,level)?.placed.length,0);
+  assert.equal(progress(Y,map,level),null); assert.equal(values.has(gameKey),false);
+  save(Y,map,level,{...game,placed:[]}); assert.equal(progress(Y,map,level)?.placed.length,0);
   // 古い保存（置きっぱなしが無い・まちがいがある）も読める
   values.set(gameKey,JSON.stringify({order:["b","a"],placed:["a"],seconds:3,hints:0,mistakes:4}));
-  assert.deepEqual(progress(map,level),{order:["b","a"],placed:["a"],loose:{},seconds:3,hints:0});
-  save(map,level,game);
-  assert.ok([...values.keys()].every(k=>k.includes(MAP_YEAR)));
-  save(map,level,game);
-  assert.ok(finish(map,level,90)); assert.equal(progress(map,level),null);
-  assert.ok(!finish(map,level,91)); assert.ok(finish(map,level,62));
-  assert.equal(best(map,level),62); assert.equal(cleared(map),3);
+  assert.deepEqual(progress(Y,map,level),{order:["b","a"],placed:["a"],loose:{},seconds:3,hints:0});
+  save(Y,map,level,game);
+  assert.ok([...values.keys()].every(k=>k.startsWith("shikuty:")));
+  save(Y,map,level,game);
+  assert.ok(finish(Y,map,level,90)); assert.equal(progress(Y,map,level),null);
+  assert.ok(!finish(Y,map,level,91)); assert.ok(finish(Y,map,level,62));
+  assert.equal(best(Y,map,level),62); assert.equal(cleared(Y,map),3);
   // 都道府県は完成が 1 つでもあれば制覇。地方は県が全部そろうか、地方の地図の完成で制覇
-  for (const code of ["02","03","04","05","06"]) finish("pref-"+code,"hard",50);
-  assert.deepEqual(conquest().regions[1],{name:"東北",count:5,total:6,conquered:false});
-  finish("region-2","easy",50);
-  assert.deepEqual(conquest().regions[1],{name:"東北",count:6,total:6,conquered:true});
-  assert.equal(conquest().prefectures,5);
-  save(map,level,{...game,order:["a","a"]}); assert.equal(progress(map,level),null);
+  for (const code of ["02","03","04","05","06"]) finish(Y,"pref-"+code,"hard",50);
+  assert.deepEqual(conquest(Y).regions[1],{name:"東北",count:5,total:6,conquered:false});
+  finish(Y,"region-2","easy",50);
+  assert.deepEqual(conquest(Y).regions[1],{name:"東北",count:6,total:6,conquered:true});
+  assert.equal(conquest(Y).prefectures,5);
+  save(Y,map,level,{...game,order:["a","a"]}); assert.equal(progress(Y,map,level),null);
   const key = [...values.keys()].find(k=>k.includes("game:"))!;
-  values.set(key,"{"); assert.equal(progress(map,level),null);
+  values.set(key,"{"); assert.equal(progress(Y,map,level),null);
+  Reflect.deleteProperty(globalThis,"localStorage");
+});
+
+test("年が違えば記録は別で、設定は共通。年のない頃の 2026 の保存も読める", () => {
+  const values = new Map<string,string>();
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
+    setItem:(k:string,v:string)=>values.set(k,v), getItem:(k:string)=>values.get(k) ?? null, removeItem:(k:string)=>values.delete(k)
+  }});
+  const game = {order:["a","b"],placed:["a"],seconds:9,hints:0,loose:{}};
+  // v1.2.0 までの保存（年は 2026 だけで、設定も 2026 の中にあった）
+  values.set("shikuty:2026:settings",JSON.stringify({map:"pref-06",level:"hard",kana:true,introduced:true}));
+  values.set("shikuty:2026:game:japan:easy",JSON.stringify(game)); values.set("shikuty:2026:best:japan:easy","77");
+  assert.deepEqual(settings(),{year:"",map:"pref-06",level:"hard",kana:true,introduced:true});
+  assert.deepEqual(progress("2026","japan","easy"),game); assert.equal(best("2026","japan","easy"),77);
+  assert.equal(best("2000","japan","easy"),null); assert.equal(progress("2000","japan","easy"),null);
+  finish("2000","japan","easy",30);
+  assert.equal(best("2000","japan","easy"),30); assert.equal(best("2026","japan","easy"),77);
+  assert.equal(cleared("2000","japan"),1); assert.equal(conquest("2026").prefectures,0);
+  // 年を選ぶと、ほかの設定を保ったまま共通の設定に書く
+  configure({year:"2000"});
+  assert.deepEqual(settings(),{year:"2000",map:"pref-06",level:"hard",kana:true,introduced:true});
+  assert.equal(values.get("shikuty:2026:settings"),JSON.stringify({map:"pref-06",level:"hard",kana:true,introduced:true}));
   Reflect.deleteProperty(globalThis,"localStorage");
 });
 
@@ -105,16 +127,16 @@ test("保存された置きっぱなしは、持ち主・数値・地図の近�
 test("ストレージへアクセスできないときも遊んで再開できる", () => {
   Object.defineProperty(globalThis,"localStorage",{configurable:true,get(){ throw Error("denied"); }});
   const game = {order:["a","b"],placed:["a"],seconds:9,hints:0,loose:{}};
-  save("japan","normal",game); assert.deepEqual(progress("japan","normal"),game);
-  assert.ok(finish("japan","normal",10)); assert.equal(best("japan","normal"),10); assert.equal(progress("japan","normal"),null);
+  save("2026","japan","normal",game); assert.deepEqual(progress("2026","japan","normal"),game);
+  assert.ok(finish("2026","japan","normal",10)); assert.equal(best("2026","japan","normal"),10); assert.equal(progress("2026","japan","normal"),null);
   Reflect.deleteProperty(globalThis,"localStorage");
 });
 
 test("全国・8地方・47都道府県のカタログ、地名、中心点、隣接色を点検する", t => {
-  const dir = new URL("./maps/"+MAP_YEAR+"/",import.meta.url);
+  const dir = new URL("./maps/2026/",import.meta.url);
   const json = (file:string) => JSON.parse(readFileSync(new URL(file+".json",dir),"utf8"));
   const catalog = json("catalog");
-  const files = readdirSync(dir).filter(f=>f !== "catalog.json" && f.endsWith(".json")).sort();
+  const files = readdirSync(dir).filter(f=>f !== "catalog.json" && f !== "era.json" && f.endsWith(".json")).sort();
   assert.equal(files.length,56);
   assert.deepEqual(files,Object.keys(catalog).map(key=>key+".json").sort());
   let pairs = 0, distinct = 0;
