@@ -1,6 +1,7 @@
 # Data pipeline - large data files
 data-pipeline/data/raw/
 data-pipeline/data/interim/
+data-pipeline/data/dem/
 data-pipeline/data/output/
 data-pipeline/data/.stamps/
 
