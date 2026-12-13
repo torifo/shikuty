@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 TopoJSON ファイルに yomigana プロパティを追加するパッチスクリプト。
-政令指定都市の区コードに対して ward_readings から読みを設定する。
+市区町村コードごとの読み（総務省「全国地方公共団体コード」から作成）を設定する。
 
 使い方:
   python3 data-pipeline/scripts/patch_yomigana.py
@@ -13,15 +13,12 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-REF_JSON = ROOT / "data/ref/seirei_ward_names.json"
+REF_JSON = ROOT / "data/ref/municipality_yomi.json"
 TOPO_DIR = ROOT / "data/output/topojson"
 
-# --- 区読み仮名ロード ---
 with open(REF_JSON) as f:
-    ref = json.load(f)
-
-ward_readings: dict[str, str] = ref["ward_readings"]
-print(f"Loaded {len(ward_readings)} ward readings")
+    readings: dict[str, str] = json.load(f)
+print(f"Loaded {len(readings)} readings")
 
 
 def patch_topojson(path: Path) -> int:
@@ -36,8 +33,8 @@ def patch_topojson(path: Path) -> int:
         for geom in geometries:
             props = geom.get("properties", {})
             code = str(props.get("code", ""))
-            if code in ward_readings:
-                props["yomigana"] = ward_readings[code]
+            if code in readings:
+                props["yomigana"] = readings[code]
                 patched += 1
 
     if patched > 0:
