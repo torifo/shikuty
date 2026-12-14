@@ -287,7 +287,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 @keyframes pop { from { scale:.5; opacity:0 } }
 .time-track { --p:0; position:relative; flex:1; min-width:0; height:calc(var(--bars) + 44px); touch-action:none; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; border-radius:var(--r) }
 .timeline[aria-disabled="true"] .time-track,.timeline[aria-disabled="true"] .time-play { opacity:.5; pointer-events:none }
-.time-bars { position:absolute; left:0; right:0; top:18px; height:var(--bars); display:flex; align-items:flex-end; color:color-mix(in srgb,var(--main) 25%,transparent) }
+.time-bars { position:absolute; left:0; right:0; top:18px; height:var(--bars); display:flex; align-items:flex-end; color:color-mix(in srgb,var(--main) 25%,var(--card)) }
 .time-bars.past { color:var(--main); clip-path:inset(0 calc(100% - var(--p) * 100%) 0 0) }
 /* スマホは 1 本が 3px に足りず、すき間がまばらに見えるので、つなげて崖の形にする */
 .time-bars i { flex:1; height:max(3px,calc(var(--h) * 100%)); background:currentColor; margin-right:-.5px }
