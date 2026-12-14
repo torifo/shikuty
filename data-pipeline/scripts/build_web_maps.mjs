@@ -2,7 +2,7 @@
 // 使い方: node scripts/build_web_maps.mjs <N03.geojson|.shp ...> <年> [--now=<今の N03.geojson>] [--date=2000年10月1日] [--note=見本]
 //   → apps/web/src/maps/<年>/*.json。県ごとのファイルしか無い年は 47 本を並べて渡す（shp の文字コードは --encoding=shiftjis）。
 //   --now を付けると、昔の自治体が今のどの市区町村に入るかを各ピースの now に入れる。--date・--note は era.json（画面の注記）になる。
-// 座標は Web メルカトルを長辺 1000 の画面座標（y は下向き）に直したもの。merc で元の座標に戻せる。
+// Web メルカトルから、本土側（frame が無ければ全体）の長辺を 1000 とする画面座標に直す。merc で元に戻せる。
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -59,52 +59,17 @@ const AREAS = [
   ["沖縄", "おきなわ", ["47"]],
 ];
 
-// 本土から遠い島。別枠に入れて 1 画面に収める。clip は [西, 南, 東, 北]（度）で、外にはみ出す無人島を省く。
-const ISLANDS = {
-  oshima: { label: "大島・神津島", codes: ["13361", "13362", "13363", "13364"] },
-  miyake: { label: "三宅島", codes: ["13381", "13382"], clip: [139.3, 33.7, 139.8, 34.2] },
-  hachijo: { label: "八丈島", codes: ["13401"], clip: [139.6, 32.9, 140.0, 33.3] },
-  aogashima: { label: "青ヶ島", codes: ["13402"], clip: [139.6, 32.3, 139.9, 32.6] },
-  ogasawara: { label: "小笠原", codes: ["13421"], clip: [141.9, 26.4, 142.5, 27.9] },
-  tokara: { label: "トカラ", codes: ["46304"] },
-  amami: {
-    label: "奄美",
-    codes: ["46222", "46523", "46524", "46525", "46527", "46529", "46530", "46531", "46532", "46533", "46534", "46535"],
-  },
-  miyako: { label: "宮古", codes: ["47214", "47375"] },
-  yaeyama: { label: "八重山", codes: ["47207", "47381", "47382"], clip: [122.8, 23.9, 124.6, 24.9] },
-  daito: { label: "大東", codes: ["47357", "47358"], clip: [131.0, 25.6, 131.5, 26.1] },
+// 最初の表示から外す島。ピースは本来の位置・縮尺で描く
+const remoteCodes = {
+  "13": ["13361", "13362", "13363", "13364", "13381", "13382", "13401", "13402", "13421"],
+  "46": ["46304", "46222", "46523", "46524", "46525", "46527", "46529", "46530", "46531", "46532", "46533", "46534", "46535"],
+  "47": ["47214", "47375", "47207", "47381", "47382", "47357", "47358"],
 };
-const TOKYO = (k) => [
-  ["oshima", 0.7 * k],
-  ["miyake", 0.7 * k],
-  ["hachijo", k],
-  ["aogashima", k],
-  ["ogasawara", 0.3 * k],
-];
-const ALL_OKINAWA = { label: "沖縄県", prefix: "47", clip: [122.8, 23.9, 128.6, 27.95], place: "topleft" };
-const OKINAWA_MAIN = { label: "沖縄本島", prefix: "47" };
-
 const FILES = [
-  { id: "japan", prefs: REGIONS.flat(), byPref: true, insets: [[ALL_OKINAWA, 1.25]], dropSouthOf: { prefix: "13", lat: 31 } },
-  ...REGIONS.map((prefs, i) => ({
-    id: `region-${i + 1}`,
-    prefs,
-    side: i === 2 ? "right" : "left",
-    insets:
-      i === 2
-        ? TOKYO(2)
-        : i === 7
-          ? [["tokara", 0.6], ["amami", 0.9], ["daito", 1.5], ["miyako", 1.3], ["yaeyama", 1.1], [OKINAWA_MAIN, 1.3]]
-          : [],
-  })),
-  ...REGIONS.flat().map((p) => ({
-    id: `pref-${p}`,
-    prefs: [p],
-    side: p === "13" ? "right" : "left",
-    insets:
-      p === "13" ? TOKYO(1) : p === "46" ? [["tokara", 0.6], ["amami", 0.9]] : p === "47" ? [["miyako", 1], ["yaeyama", 1], ["daito", 1]] : [],
-  })),
+  { id: "home", prefs: REGIONS.flat(), byPref: true, dropSouthOf: { prefix: "13", lat: 31 } },
+  { id: "japan", prefs: REGIONS.flat(), byPref: true },
+  ...REGIONS.map((prefs, i) => ({ id: `region-${i + 1}`, prefs })),
+  ...REGIONS.flat().map(p => ({ id: `pref-${p}`, prefs: [p] })),
 ];
 
 const R = 6378137;
@@ -134,30 +99,15 @@ const mapCoords = (f, fn) => {
   f.geometry = { type: "MultiPolygon", coordinates: polysOf(f.geometry).map((p) => p.map((r) => r.map(([x, y]) => fn(x, y)))) };
 };
 
-// 箱を行（下）か列（横）に詰め、外接枠の長辺がいちばん短い並べ方を返す
-function bestLayout(main, boxes, gap, side) {
-  if (!boxes.length) return new Map();
-  const [mw, mh] = [main[2] - main[0], main[3] - main[1]];
-  let best;
-  for (const below of [true, false]) {
-    for (let limit = below ? mw : mh; limit <= (below ? mw : mh) * 2.5; limit *= 1.1) {
-      const at = new Map();
-      let along = 0, depth = gap, thick = 0, long = 0;
-      for (const s of boxes) {
-        const [len, dep] = below ? [s.w, s.h] : [s.h, s.w];
-        if (along > 0 && along + len > limit) [along, depth, thick] = [0, depth + thick + gap, 0];
-        at.set(s, below ? [main[0] + along, main[1] - depth] : [side === "left" ? main[0] - depth - s.w : main[2] + depth, main[1] + mh - along]);
-        along += len + gap;
-        long = Math.max(long, along - gap);
-        thick = Math.max(thick, dep);
-      }
-      const w = below ? Math.max(mw, long) : mw + depth + thick;
-      const h = below ? mh + depth + thick : Math.max(mh, long);
-      if (!best || Math.max(w, h) < best.size) best = { size: Math.max(w, h), at };
-    }
-  }
-  return best.at;
+const union = (bounds) => [Math.min(...bounds.map(b => b[0])), Math.min(...bounds.map(b => b[1])),
+  Math.max(...bounds.map(b => b[2])), Math.max(...bounds.map(b => b[3]))];
+const longSide = ([w,s,e,n]) => Math.max(e-w,n-s);
+const withinTokyo = (x,y) => x >= mx(136.5) && x <= mx(142.5) && y >= my(26.4);
+function around([w,s,e,n], factor) {
+  const x = (w+e)/2, y = (s+n)/2, d = Math.max(e-w,n-s)*factor;
+  return [x-d,y-d,x+d,y+d];
 }
+const intersects = ([w,s,e,n]) => `(this.bounds[2] > ${w} && this.bounds[0] < ${e} && this.bounds[3] > ${s} && this.bounds[1] < ${n})`;
 
 // 2024 年版から政令市の区は N03_005、市名は N03_004。それ以前は N03_003 が政令市名で N03_004 が区名
 const WARD_OF_OLD = `(!$.properties.N03_005 && (${JSON.stringify(CITIES)})[N03_003] && /区$/.test(N03_004))`;
@@ -193,77 +143,62 @@ async function joinNow(oldBase) {
 }
 const nowCode = (code) => NOW.get(code)?.ncode ?? code;
 
-const inCodes = (codes) => `${JSON.stringify(codes)}.indexOf(code) >= 0`;
-
 async function build(file, basePath, extents) {
-  const insets = file.insets.map(([k, scale]) => ({ ...(typeof k === "string" ? ISLANDS[k] : k), scale }));
-  const namedCodes = new Set(insets.flatMap((s) => s.codes ?? []));
-  const insetOf = (code) =>
-    insets.find((s) => s.codes?.includes(code)) ?? (namedCodes.has(code) ? undefined : insets.find((s) => s.prefix && code.startsWith(s.prefix)));
-
-  // 主な範囲（別枠を除いたピースの外接枠）を、土台データの外接枠から先に求める
-  const main = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const e of extents) {
-    if (!file.prefs.includes(e.code.slice(0, 2)) || e.code.endsWith("000") || insetOf(nowCode(e.code))) continue;
-    if (file.dropSouthOf && e.code.startsWith(file.dropSouthOf.prefix) && e.b[1] < my(file.dropSouthOf.lat)) continue;
-    main[0] = Math.min(main[0], e.b[0]); main[1] = Math.min(main[1], e.b[1]);
-    main[2] = Math.max(main[2], e.b[2]); main[3] = Math.max(main[3], e.b[3]);
-  }
-  const size = Math.max(main[2] - main[0], main[3] - main[1]);
-  const cx = (main[0] + main[2]) / 2, cy = (main[1] + main[3]) / 2, pad = size * 0.95;
+  const home = file.id === "home";
+  const remote = (code) => home ? code.startsWith("47") : !file.byPref &&
+    (file.id === "region-8" && code.startsWith("47") || remoteCodes[code.slice(0,2)]?.includes(code));
+  const members = extents.filter(e => file.prefs.includes(e.code.slice(0,2)) && !e.code.endsWith("000"));
+  const framed = !home && members.some(e => remote(nowCode(e.code)));
+  const main = union(members.filter(e => !remote(nowCode(e.code)) &&
+    !(file.dropSouthOf && e.code.startsWith(file.dropSouthOf.prefix) && e.b[1] < my(file.dropSouthOf.lat)))
+    .map(e => file.id === "japan" && e.tokyo ? e.tokyo : e.b));
+  const size = longSide(main), fine = Math.max(20, size / 2500);
+  const near = intersects(around(main,.95));
   const isPiece = `${JSON.stringify(file.prefs)}.indexOf(code.slice(0,2)) >= 0 && code.slice(2) != '000'`;
-  const near = `(this.bounds[2] > ${cx - pad} && this.bounds[0] < ${cx + pad} && this.bounds[3] > ${cy - pad} && this.bounds[1] < ${cy + pad})`;
   const key = file.byPref ? `(${isPiece}) ? code.slice(0,2) : 'x'` : `(${isPiece}) ? code : 'x' + code.slice(0,2)`;
   const tmp = join(TMP, `${file.id}.json`);
-  await run(MAPSHAPER, [
-    "8gb", "-i", basePath,
-    "-filter", file.byPref ? isPiece : `(${isPiece}) || ${near}`,
-    "-simplify", `interval=${Math.max(20, size / 2500)}`, "visvalingam", "planar", "keep-shapes",
-    "-each", `key = ${key}`, "-dissolve", "key", "copy-fields=code,pref,gun,city",
-    "-filter-islands", `min-area=${(size / 600) ** 2}`,
-    "-o", tmp, "format=geojson", "precision=0.1",
-  ], { maxBuffer: 1 << 26 });
-
-  const fs = JSON.parse(readFileSync(tmp, "utf8")).features;
-  const pieces = fs.filter((f) => f.properties.key[0] !== "x");
-  const context = fs.filter((f) => f.properties.key[0] === "x" && f.geometry);
-  for (const f of context) {
-    // 画面の外まで続く陸地は、地図の周りだけ残す
-    keepPolys(f, (x, y) => Math.abs(x - cx) < pad * 1.6 && Math.abs(y - cy) < pad * 1.6);
-  }
-  if (file.dropSouthOf)
-    for (const f of pieces)
-      if (f.properties.key.startsWith(file.dropSouthOf.prefix)) keepPolys(f, (_, y) => y > my(file.dropSouthOf.lat));
-
-  // 別枠：japan は左上の海、ほかは下か横のうち、全体がいちばん大きく見える並べ方を選ぶ
-  const gap = size * 0.02, inner = size * 0.018, labelH = size * 0.035;
-  const boxes = insets.map((s) => {
-    const group = pieces.filter((f) => insetOf(file.byPref ? f.properties.key + "999" : nowCode(f.properties.code)) === s);
-    if (s.clip) {
-      const [w, so, e, n] = [mx(s.clip[0]), my(s.clip[1]), mx(s.clip[2]), my(s.clip[3])];
-      for (const f of group) keepPolys(f, (px, py) => px > w && px < e && py > so && py < n);
+  async function shapes(whole) {
+    const far = whole && around(whole,1.5);
+    await run(MAPSHAPER, [
+      "8gb", "-i", basePath,
+      "-filter", file.byPref || (framed && !whole) ? isPiece : `(${isPiece}) || ${far ? intersects(far) : near}`,
+      "-simplify", ...(whole ? ["variable", `interval=(${isPiece}) || ${near} ? ${fine} : ${longSide(whole)/2500}`] : [`interval=${fine}`]),
+      "visvalingam", "planar", "keep-shapes",
+      "-each", `key = ${key}`, "-dissolve", "key", "copy-fields=code,pref,gun,city",
+      "-filter-islands", `min-area=${(size / 600) ** 2}`,
+      ...(far ? ["-clip", `bbox=${far.join(",")}`, "-explode",
+        "-filter", `key[0] != 'x' || ${near} || this.planarArea >= ${(longSide(whole)/600)**2} || this.innerPct > 0`,
+        "-dissolve", "key", "copy-fields=code,pref,gun,city"] : []),
+      "-o", tmp, "format=geojson", "precision=0.1",
+    ], { maxBuffer: 1 << 26 });
+    const fs = JSON.parse(readFileSync(tmp, "utf8")).features;
+    const pieces = fs.filter(f => f.properties.key[0] !== "x");
+    for (const f of pieces) {
+      if (!f.properties.key.startsWith("13")) continue;
+      if (file.dropSouthOf) keepPolys(f, (_,y) => y > my(file.dropSouthOf.lat));
+      else keepPolys(f, withinTokyo);
     }
-    const b = bboxOf(group);
-    return {
-      ...s, group, from: b,
-      w: Math.max((b[2] - b[0]) * s.scale, size * 0.026 * s.label.length) + inner * 2,
-      h: (b[3] - b[1]) * s.scale + inner * 2 + labelH,
-    };
-  });
-  const place = bestLayout(main, boxes.filter((s) => s.place !== "topleft"), gap, file.side ?? "left");
-  for (const s of boxes) {
-    const [bx, top] = s.place === "topleft" ? [main[0], main[3]] : place.get(s);
-    const ox = bx + (s.w - (s.from[2] - s.from[0]) * s.scale) / 2, oy = top - s.h + inner;
-    for (const f of s.group) mapCoords(f, (px, py) => [ox + (px - s.from[0]) * s.scale, oy + (py - s.from[1]) * s.scale]);
-    s.b = [bx, top - s.h, bx + s.w, top];
+    return { pieces, context: fs.filter(f => f.properties.key[0] === "x" && f.geometry) };
+  }
+  // 島を省いた後の全体の長辺で、遠方の陸地の範囲と簡略化の間隔を決める
+  let { pieces, context } = await shapes();
+  if (framed) ({ pieces, context } = await shapes(union([main,bboxOf(pieces)])));
+  else {
+    const [w,s,e,n] = around(main,.95*1.6);
+    for (const f of context) keepPolys(f, (x,y) => x>w && x<e && y>s && y<n);
   }
 
-  const all = [...main];
-  for (const { b } of boxes) {
-    all[0] = Math.min(all[0], b[0]); all[1] = Math.min(all[1], b[1]);
-    all[2] = Math.max(all[2], b[2]); all[3] = Math.max(all[3], b[3]);
+  // ホームだけ、沖縄を左上に 1.25 倍で置く
+  const boxes = [];
+  if (home) {
+    const f = pieces.find(f => f.properties.key === "47");
+    keepPolys(f, (x,y) => x>mx(122.8) && x<mx(128.6) && y>my(23.9) && y<my(27.95));
+    const [w,s,e,n] = bboxOf([f]), inner = size*.018, scale = 1.25;
+    mapCoords(f, (x,y) => [main[0]+inner+(x-w)*scale, main[3]-inner+(y-n)*scale]);
+    boxes.push([main[0],main[3]-(n-s)*scale-2*inner,main[0]+(e-w)*scale+2*inner,main[3]]);
   }
-  const k = 1000 / Math.max(all[2] - all[0], all[3] - all[1]);
+  const all = framed ? union([main,bboxOf(pieces)]) : file.id === "japan" ? bboxOf(pieces) : union([main,...boxes]);
+  const k = 1000 / (framed ? size : longSide(all));
   const toView = (px, py) => [(px - all[0]) * k, (all[3] - py) * k];
   for (const f of [...pieces, ...context]) mapCoords(f, toView);
 
@@ -291,7 +226,7 @@ async function build(file, basePath, extents) {
   for (const f of context) f.properties = {};
 
   const fc = (features) => ({ type: "FeatureCollection", features });
-  const topo = topology({ pieces: fc(pieces), context: fc(context) }, 1e5);
+  const topo = topology({ pieces: fc(pieces), context: fc(context) }, framed ? 1e6 : 1e5);
   // 隣どうしが同じ色にならないよう、周りの色数が多い（残りの選択肢が少ない）ものから塗る
   const geoms = topo.objects.pieces.geometries;
   const adj = neighbors(geoms);
@@ -307,10 +242,9 @@ async function build(file, basePath, extents) {
   }
   const r1 = (n) => Math.round(n * 10) / 10;
   topo.view = [r1((all[2] - all[0]) * k), r1((all[3] - all[1]) * k)];
-  topo.insets = boxes.map(({ label, b }) => {
-    const [x0, y0] = toView(b[0], b[3]), [x1, y1] = toView(b[2], b[1]);
-    return { label, box: [x0, y0, x1 - x0, y1 - y0].map(r1) };
-  });
+  const rect = ([w,s,e,n]) => [...toView(w,n),(e-w)*k,(n-s)*k].map(r1);
+  if (framed) topo.frame = rect(main);
+  topo.insets = boxes.map(b => ({ box: rect(b) }));
   // 引きで見たときに、まとめて出す名前
   topo.groups = file.byPref
     ? AREAS.map(([name, yomi, ids]) => ({ name, yomi, ids }))
@@ -322,8 +256,9 @@ async function build(file, basePath, extents) {
         }))
       : [];
   topo.merc = [all[0], all[3], k];
-  writeFileSync(join(OUT, `${file.id}.json`), JSON.stringify(topo));
-  return { id: file.id, n: pieces.length, codes: pieces.map((f) => f.properties.id), kb: Math.round(JSON.stringify(topo).length / 1024) };
+  const json = JSON.stringify(topo);
+  writeFileSync(join(OUT, `${file.id}.json`), json);
+  return { id: file.id, n: pieces.length, codes: pieces.map((f) => f.properties.id), kb: Math.round(Buffer.byteLength(json) / 1024) };
 }
 
 mkdirSync(TMP, { recursive: true });
@@ -334,6 +269,11 @@ if (NOW_SRC) await joinNow(basePath);
 const extPath = join(TMP, "extents.json");
 await run(MAPSHAPER, ["8gb", "-i", basePath, "-each", "b = this.bounds", "-o", extPath, "format=json"], { maxBuffer: 1 << 26 });
 const extents = JSON.parse(readFileSync(extPath, "utf8"));
+
+// 全国の簡略化の基準にも、省く東京都の無人島を含めない
+await run(MAPSHAPER, ["8gb", "-i", basePath, "-filter", "code.slice(0,2) == '13'", "-explode", "-each", "b = this.bounds", "-o", extPath, "format=json"]);
+const tokyo = JSON.parse(readFileSync(extPath, "utf8")).filter(({b:[w,s,e,n]}) => withinTokyo((w+e)/2,(s+n)/2));
+for (const e of extents.filter(e => e.code.startsWith("13"))) e.tokyo = union(tokyo.filter(t => t.code === e.code).map(t => t.b));
 
 const queue = [...FILES], done = [];
 await Promise.all(
@@ -349,7 +289,7 @@ for (const kind of ["pref-", "region-"]) {
   if (got !== want) throw new Error(`${kind}: ピースの過不足がある`);
 }
 done.sort((a, b) => a.id.localeCompare(b.id));
-writeFileSync(join(OUT, "catalog.json"), JSON.stringify(Object.fromEntries(done.map((d) => [d.id, d.n]))));
+writeFileSync(join(OUT, "catalog.json"), JSON.stringify(Object.fromEntries(done.filter(d => d.id !== "home").map((d) => [d.id, d.n]))));
 for (const d of done) console.log(`${d.id}\t${d.n} ピース\t${d.kb} KB`);
 if (NOW_SRC) console.log(`今の市区町村に入らなかった（海の上など）: ${extents.filter((e) => !e.code.endsWith("000") && !NOW.has(e.code)).length} 件`);
 if (noYomi.size) console.log(`よみがなが無い自治体 ${noYomi.size} 件（画面では漢字のまま）:\n` + [...noYomi].map(([id, name]) => `${id} ${name}`).join("\n"));

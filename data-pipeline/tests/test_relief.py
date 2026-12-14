@@ -1,5 +1,5 @@
 """標高の絵の道具（scripts/relief_lib.py, build_relief.py）の確かめ。標高タイルは自分で作った偽物を使い、通信しない。"""
-import math
+from types import SimpleNamespace
 import sys
 from pathlib import Path
 
@@ -13,8 +13,7 @@ import relief_lib as lib  # noqa: E402
 
 def write_tile(dem, z, x, y, values):
     """標高(m)の配列を dem_png の形式（0.01m 単位、負は 2^24 を足す、無効値は (128,0,0)）で書く。"""
-    raw = np.round(values * 100).astype(np.int64)
-    raw[np.isnan(values)] = 2**23
+    raw = np.where(np.isnan(values), 2**23, np.round(values * 100)).astype(np.int64)
     raw = np.where(raw < 0, raw + 2**24, raw)
     rgb = np.stack([raw >> 16, (raw >> 8) & 255, raw & 255], axis=-1).astype(np.uint8)
     path = lib.tile_path(dem, z, x, y)
@@ -46,23 +45,23 @@ def test_sample_dem_is_exact_on_a_linear_field(tmp_path):
     assert abs(got - (2.0 * u + 3.0 * v - 2.0 * tx0 * 256 - 3.0 * ty0 * 256)) < 0.5
 
 
-def test_inset_transform_matches_piece_positions():
-    # 別枠の元の範囲と倍率から求めた枠の位置が、地図ファイルの実際のピースの位置と 1 画素以内で合う
-    import json
-
-    src = json.loads(lib.INSETS.read_text())
-    for map_id in src:
-        topo = lib.load_map(map_id)
-        regs = lib.regions(topo, map_id)[1:]
-        pieces = lib.decode_pieces(topo)
-        for reg, inset, s in zip(regs, topo["insets"], src[map_id]):
-            bx, by, bw, bh = inset["box"]
-            rings = [rs[0] for polys in pieces for rs in polys if bx <= rs[0][:, 0].mean() <= bx + bw and by <= rs[0][:, 1].mean() <= by + bh]
-            a = np.concatenate(rings)
-            f = s["from"]
-            x1 = reg["ox"] + reg["sx"] * f[2]
-            y0 = reg["oy"] - reg["sx"] * f[3]
-            assert abs(a[:, 0].max() - x1) < 1.0 and abs(a[:, 1].min() - y0) < 1.0, (map_id, inset["label"])
+def test_cells_match_map_coordinates_and_join(monkeypatch):
+    # 左上 (3,2) の升をまたぐ四角。右端の離れた陸との間は海だけ
+    topo = {"frame": [3.2,2.1,1000,20], "view": [3020,20], "merc": [15000000,4200000,.002],
+            "transform": {"scale": [1,1], "translate": [0,0]},
+            "arcs": [[[997,5],[12,0],[0,10],[-12,0],[0,-10]], [[3010,5],[4,0],[0,4],[-4,0],[0,-4]]],
+            "objects": {"pieces": {"geometries": [{"type": "MultiPolygon", "arcs": [[[0]],[[1]]]}]}}}
+    args = SimpleNamespace(synthetic=True)
+    cells = list(lib.land_cells(topo))
+    assert [r for r,_ in cells] == [(996,4,7,13), (1003,4,8,13), (3009,4,7,7)]
+    pictures = [br.render(topo, r, m, args)[0] for r,m in cells[:2]]
+    monkeypatch.setattr(lib, "GRID", 4000)
+    rect, mask = next(lib.land_cells(topo))
+    whole, _ = br.render(topo, rect, mask, args)
+    for ((x,y,w,h),_), image in zip(cells, pictures):
+        dx, dy = (x-rect[0])*lib.SCALE, (y-rect[1])*lib.SCALE
+        assert image.size == (w*lib.SCALE,h*lib.SCALE)
+        np.testing.assert_array_equal(image, whole.crop((dx,dy,dx+image.width,dy+image.height)))
 
 
 def test_zoom_never_exceeds_source():

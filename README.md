@@ -23,7 +23,7 @@
 - **つづきから**: 1ピース置くごとに端末の中へ保存。自己ベストと、制覇した都道府県・地方も残る
 - **眺める**: 完成した地図で名前とよみがなを確かめられる
 - 政令市は区に割らず、1 市 1 ピース
-- 離島（伊豆・小笠原、トカラ・奄美、沖縄の各列島）は別枠に入れて1画面に収めている
+- 離島は本来の位置・縮尺で遊べる。東京・鹿児島・沖縄・関東・九州は本土側から始まり、「全体」または 0 キーで離島まで見渡せる。もう一度押すと本土側に戻る
 
 ---
 
@@ -63,7 +63,8 @@ shikuty/
 │       │   ├── tray.ts          # ピースの置き場
 │       │   ├── rules.ts         # 判定・並び・時間（DOM に触らない）
 │       │   ├── store.ts         # 端末内の保存
-│       │   └── maps/<年>/       # 地図データ（生成物）
+│       │   └── maps/<年>/       # home.json、遊ぶ地図、catalog.json
+│       │       └── relief/<id>/ # 陸のある升の x_y_w_h.webp
 │       └── Dockerfile
 ├── data-pipeline/            # 国土数値情報 → TopoJSON 変換
 │   ├── scripts/
@@ -76,7 +77,7 @@ shikuty/
 │   │   ├── 07_topojson_convert.sh
 │   │   ├── 08_validate.py
 │   │   ├── build_web_maps.mjs   # 画面用の地図データを作る
-│   │   ├── export_insets.mjs    # 別枠の離島の元の範囲と倍率
+│   │   ├── relief_lib.py        # 地図の座標・陸のある升・標高タイル
 │   │   ├── fetch_dem.py         # 標高タイルを取る
 │   │   ├── build_relief.py      # 標高の絵を作る
 │   │   └── patch_yomigana.py    # API 用 TopoJSON によみがなを付ける
@@ -121,12 +122,13 @@ API を動かすときだけ、PostGIS（`docker compose up -d`、port 54321）�
 cd data-pipeline
 npm ci
 node scripts/build_web_maps.mjs <N03-20260101.geojson のパス> 2026
-# → apps/web/src/maps/2026/{japan,region-1..8,pref-01..47}.json と catalog.json
+# → apps/web/src/maps/2026/{home,japan,region-1..8,pref-01..47}.json と catalog.json
 ```
 
 - 元データは [国土数値情報 N03](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html) の 2026年1月1日時点。よみがな（`data/ref/municipality_yomi.json`）は総務省「全国地方公共団体コード」（2024年1月1日時点の団体）から作成し、表に無い北方領土の6村は手で足した
-- 形は地図ごとに、長辺の約 1/2500 より細かい凹凸だけを省く。座標は Web メルカトルを長辺 1000 の画面座標に直したもので、`merc`（左端 X・上端 Y・倍率）で元に戻せる。Web メルカトルの標高タイルなどを重ねるときに使う
-- 離島は別枠に移す（縮尺は枠ごとに変えている）。長辺の 1/600 四方より小さい島と、尖閣諸島・沖ノ鳥島・南鳥島・硫黄列島などの離れた無人島は省く。全国の地図では小笠原諸島も省く
+- `view` は離島を含む地図の幅・高さ。`frame` がある地図は本土側の長辺を 1000 とし、ほかは全体の長辺を 1000 とする。原点は全体の左上で、`merc`（左端 X・上端 Y・倍率）から Web メルカトルに戻せる
+- ピースは基準の長辺の約 1/2500 より細かい凹凸を省き、長辺の 1/600 四方を目安に小さな島を省く。東京都では沖ノ鳥島・南鳥島・火山列島を省く。離島も本土と同じ縮尺で、広い地図の遠方の周辺陸地は粗く描く
+- トップ専用の `home.json` だけは沖縄を左上の無記名の枠に 1.25 倍で置く。遊べる地図の一覧 `catalog.json` には含めない
 - 「所属未定地」はピースにせず、まわりの陸地として描く
 - 政令市の区は 1 つの市にまとめる。同じ名前の町村が同じ地図にあるときだけ、県名か郡名（`of`）を添える
 - `groups` は引きで見たときの名前。全国は地方名（中部は北陸・甲信・東海に分ける）、地方の地図は県名
@@ -140,18 +142,17 @@ node scripts/build_web_maps.mjs <N03-20260101.geojson のパス> 2026
 
 ```bash
 cd data-pipeline
-node scripts/export_insets.mjs data/interim/base-2026.msx          # 別枠の離島の元の範囲と倍率 → data/ref/inset_sources.json
 uv run scripts/fetch_dem.py --dry-run                              # 必要なタイルの枚数と見込みの大きさだけ出す（通信しない）
 uv run scripts/fetch_dem.py --out data/dem                         # タイルを取る（逐次・1 秒間隔。ある物は飛ばす）
-uv run scripts/build_relief.py --dem data/dem                      # apps/web/src/maps/2026/relief/<id>.webp を作る
+uv run scripts/build_relief.py --dem data/dem                      # apps/web/src/maps/2026/relief/<id>/<x>_<y>_<w>_<h>.webp を作る
 uv run scripts/build_relief.py --synthetic --out /tmp/relief       # 合成の標高で見た目だけ確かめる（コミットしない）
 uv run --with pytest --with pillow --with numpy pytest --noconftest tests/test_relief.py
 ```
 
 - 標高は国土地理院の標高タイル `dem_png`（基盤地図情報数値標高モデル 10m メッシュ、ズーム 1〜14、PNG 256×256 で 1 枚約 100KB）。画素値 `R*65536+G*256+B` を 2^23 で符号付きにして 0.01 倍が標高（m）で、`(128,0,0)` は無効値
-- 地図の `merc` で Web メルカトルに戻して標高を引く。別枠の離島は位置と縮尺が変わっているので、`export_insets.mjs` が元の範囲と倍率を逆に求めておく（`build_web_maps.mjs` の島の定義と同じものを持つので、島を足したらここも直す）
-- 絵は長辺 2000px、1 枚 300KB 以内（超えるときは画質を下げる）。等高線の間隔は地図の細かさで 100・200・500m。海は透明
-- 画面側は `relief.ts`。地図の座標にそろえた SVG の `pattern` を作り、`.piece-fill` の塗りに使う。ピース・置きっぱなし・ドラッグ中のゴースト・トレイの形のどれにも、そのピースの場所の絵が出る
+- 地図の `merc` で Web メルカトルに戻して標高を引く。`frame` の左上（無ければ原点）を整数座標にそろえ、1000 × 1000 の升に分ける。トップ専用地図は対象外
+- 陸のある升だけ、陸の外接枠に 2px の余白を付けて切る。1 座標は 2px、海は透明。陰影と等高線は余白の外まで計算してから切り出す。等高線の間隔は地図ごとに 100・200・500m、WebP は 1 枚 300KB 以内
+- `relief.ts` は全画像が読めたら、ファイル名の座標・寸法で 1 つの SVG `pattern` に並べる。ピース・置きっぱなし・ドラッグ中のゴースト・トレイの形に同じ地形が出る
 - 利用の決まり：出典は「地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成」と書く（国土地理院コンテンツ利用規約）。絵のある年は、ホームのいちばん下に出典が出る。大量取得についての決まりは標高タイルの公式ページには書かれていないので、道具は 1 枚ずつ・間隔を空けて取り、手元に保存して二度取らないようにしている
 - 公式ページ：[標高タイル一覧](https://maps.gsi.go.jp/development/ichiran.html#dem)、[標高タイルの詳細仕様](https://maps.gsi.go.jp/development/demtile.html)
 
@@ -199,7 +200,13 @@ CREATE TABLE municipalities (
 
 Dockerイメージタグ（`ghcr.io/torifo/shikuty-web`）と対応する機能を記載します。
 
-### v1.3.0 — 標高と年代の土台（現在）
+### v1.4.0 — 離島を本来の位置に（現在）
+
+- 遊ぶ地図と完成した地図で、離島を別枠に寄せるのをやめ、本来の位置・同じ縮尺にした（全国・東京・鹿児島・沖縄・関東・九州）。最初は本土側が画面に収まり、「全体」で離島まで見える
+- トップの地図は沖縄を左上に置いたまま、「沖縄県」の文字を消した
+- キーボードで拡大すると、十字の所を中心に拡大する
+
+### v1.3.0 — 標高と年代の土台
 
 - 年代を選ぶ仕組みを追加。地図が 2 年分以上あるとホームと完成した地図で年を選べ、昔の市区町村には今の市区町村名を添える。いま入っているのは 2026年版だけ
 - ピースの中に標高の色・陰影・等高線を描く仕組みを追加。絵はまだ入っていないので、今までの色のまま

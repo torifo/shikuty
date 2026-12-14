@@ -1,7 +1,7 @@
 import { geoPath } from "d3";
 import { feature, merge, mesh, neighbors } from "topojson-client";
 import type { Topology, GeometryCollection, Polygon as TopoPolygon, MultiPolygon } from "topojson-specification";
-import { insetOrder, shape, type Point, type Polygon } from "./rules.ts";
+import { shape, type Point, type Polygon } from "./rules.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
 
@@ -19,9 +19,10 @@ export const yearLabel = (year: string) => year + "年版" + (eraNote(year)?.not
 export const yearDate = (year: string) => eraNote(year)?.date ?? year + "年1月1日";
 
 interface Properties { id: string; name: string; yomi: string; c: number; of?: string; now?: string }
+type Rect = [number, number, number, number];
 interface MapFile extends Topology<{ pieces: { type: "GeometryCollection"; geometries: (TopoPolygon<Properties> | MultiPolygon<Properties>)[] }; context: GeometryCollection }> {
   groups: { name: string; yomi: string; ids: string[] }[];
-  view: Point; merc: [number, number, number]; insets: { label: string; box: [number, number, number, number] }[];
+  view: Point; merc: [number, number, number]; frame?: Rect; insets: { box: Rect }[];
 }
 export const counts = (year: string): Record<string, number> => catalogs()[`./maps/${year}/catalog.json`];
 export const validMap = (year: string, id: string) => validYear(year) && Object.hasOwn(counts(year), id);
@@ -50,13 +51,9 @@ export function decodeMap(topo: MapFile, id: string) {
     if (g.type !== "Polygon" && g.type !== "MultiPolygon") throw Error("geometry");
     const polygons = (g.type === "Polygon" ? [g.coordinates] : g.coordinates) as Polygon[];
     const { thumbnail, ...metrics } = shape(polygons);
-    const inset = topo.insets.find(({ box: [x,y,w,h] }) => {
-      const [cx,cy] = metrics.center;
-      return cx >= x && cy >= y && cx <= x+w && cy <= y+h;
-    });
-    return { ...f.properties, ...metrics, islandGroup: insetOrder(inset?.label), polygons, d: path(g)!, thumb: path({ type: "MultiPolygon", coordinates: thumbnail })! };
+    return { ...f.properties, ...metrics, polygons, d: path(g)!, thumb: path({ type: "MultiPolygon", coordinates: thumbnail })! };
   });
-  return { pieces, groups: topo.groups, view: topo.view, merc: topo.merc, insets: topo.insets,
+  return { pieces, groups: topo.groups, view: topo.view, frame: topo.frame ?? [0,0,...topo.view] as Rect, merc: topo.merc, insets: topo.insets,
     plate: path(merge(topo, collection.geometries))!, slots: path(mesh(topo, collection, (a,b) => a !== b)) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",
     neighbors: id === "japan" ? neighbors(collection.geometries) : [] };

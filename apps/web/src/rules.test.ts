@@ -21,11 +21,11 @@ test("配置判定は画面上の距離・難易度・形・地図の外を区�
 });
 
 test("地名は優先順に各組から一つだけ採り、重なれば次の候補を試す", () => {
-  const inset = {left:0,top:0,right:20,bottom:10};
+  const first = {left:0,top:0,right:20,bottom:10};
   const group = {left:10,top:10,right:30,bottom:25};
   const overlap = {left:15,top:5,right:25,bottom:15};
   const piece = {left:30,top:0,right:45,bottom:25};
-  assert.deepEqual(chooseLabelBoxes([[inset],[overlap,group],[group,overlap],[],[overlap,piece,inset]]),[inset,group,piece]);
+  assert.deepEqual(chooseLabelBoxes([[first],[overlap,group],[group,overlap],[],[overlap,piece,first]]),[first,group,piece]);
 });
 
 test("地図の座標系で八方位を返し、時計は時間の桁を繰り上げる", () => {
@@ -137,14 +137,29 @@ test("全国・8地方・47都道府県のカタログ、地名、中心点、�
   const json = (file:string) => JSON.parse(readFileSync(new URL(file+".json",dir),"utf8"));
   const catalog = json("catalog");
   const files = readdirSync(dir).filter(f=>f !== "catalog.json" && f !== "era.json" && f.endsWith(".json")).sort();
-  assert.equal(files.length,56);
-  assert.deepEqual(files,Object.keys(catalog).map(key=>key+".json").sort());
+  assert.equal(files.length,57);
+  assert.equal(Object.hasOwn(catalog,"home"),false);
+  const home = decodeMap(json("home"),"home");
+  assert.equal(home.insets.length,1);
+  assert.deepEqual(Object.keys(home.insets[0]),["box"]);
+  assert.deepEqual(home.frame,[0,0,...home.view]);
+  assert.deepEqual(files,["home",...Object.keys(catalog)].map(key=>key+".json").sort());
   let pairs = 0, distinct = 0;
   for (const key of Object.keys(catalog)) {
     const map = json(key), geometries = map.objects.pieces.geometries;
     assert.equal(geometries.length,catalog[key],key);
     assert.equal(new Set(geometries.map(g=>g.properties.id)).size,geometries.length,key);
     const decoded = decodeMap(map,key);
+    assert.deepEqual(decoded.insets,[],key);
+    if (["pref-13","pref-46","pref-47","region-3","region-8"].includes(key)) {
+      assert.deepEqual(decoded.frame,map.frame);
+      const [x,y,w,h] = decoded.frame;
+      assert.ok(x>=0 && y>=0 && w>0 && h>0 && x+w<=map.view[0]+1e-8 && y+h<=map.view[1]+1e-8,key);
+      assert.equal(Math.max(w,h),1000);
+    } else {
+      assert.equal(map.frame,undefined,key);
+      assert.deepEqual(decoded.frame,[0,0,...map.view]);
+    }
     assert.ok(decoded.plate && decoded.slots,key);
     if (key === "japan") {
       const easy = arrange(decoded.pieces,"easy");

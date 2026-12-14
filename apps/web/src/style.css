@@ -131,10 +131,9 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .relief-defs { position:absolute; width:0; height:0; overflow:hidden }
 [data-relief] .piece-fill { fill:var(--relief) }
 [data-relief] :not(.raised) > .piece-fill { stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(1.05px * var(--k)) }
-.labels,.inset-label,.hint-layer,.loose-shadow { pointer-events:none }
+.labels,.hint-layer,.loose-shadow { pointer-events:none }
 .labels text { fill:var(--ink); stroke:var(--white); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; font:700 13px var(--body) }
 .labels .group-label { fill:var(--main); font-size:16px }
-.labels .inset-label { fill:var(--sub); font-size:12px }
 .play,.look { height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr); padding-left:env(safe-area-inset-left) }
 .bar { display:flex; align-items:center; gap:clamp(6px,2vw,16px); padding:0 max(clamp(8px,2vw,24px),env(safe-area-inset-right)) 0 clamp(8px,2vw,24px); position:relative; background:var(--card); border-bottom:var(--divider) }
 .bar h1 { font-size:clamp(16px,3vw,23px); line-height:1.2; margin-right:auto }

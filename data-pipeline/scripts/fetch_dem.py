@@ -26,9 +26,10 @@ KB_PER_TILE = 100  # 地理院の仕様書にある「1 タイル約 100KB」。
 def plan(ids):
     tiles, per_map = set(), {}
     for map_id in ids:
+        if map_id == "home":
+            continue
         topo = lib.load_map(map_id)
-        regs = lib.regions(topo, map_id)
-        mine = lib.tiles_of(topo, regs, lib.land_mask(topo))
+        mine = lib.tiles_of(topo)
         per_map[map_id] = len(mine)
         tiles |= mine
     return sorted(tiles), per_map

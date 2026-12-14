@@ -26,8 +26,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   const looseLayer = svg("g", over, { class: "loose-layer" });
   const hintLayer = svg("g", over, { class: "hint-layer" });
   function label(name: string, yomi: string, cls: string) {
-    const inset = cls === "inset-label";
-    const el = svg("text", labels, { class:cls, "text-anchor":inset ? "start" : "middle", dy:inset ? "1em" : ".35em" });
+    const el = svg("text", labels, { class:cls, "text-anchor":"middle", dy:".35em" });
     return { name, yomi, el, bounds: new DOMRect() };
   }
   type Label = ReturnType<typeof label>;
@@ -57,10 +56,12 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     members.sort((a,b) => distance(a)-distance(b));
     return { ids, text:label(name,yomi,"group-label"), points:members.flatMap(p => p.labelPoints) };
   });
-  const captions = data.insets.map(({label:name,box}) => ({ text:label(name,name,"inset-label"), box }));
-  const allLabels = [...texts.values(), ...groups.map(g => g.text), ...captions.map(c => c.text)];
+  const allLabels = [...texts.values(), ...groups.map(g => g.text)];
   const ordered = showNames ? [...data.pieces].sort((a,b) => b.area-a.area) : [];
   let width = 1, height = 1, fit = 1, ox = 0, oy = 0, transform = zoomIdentity, kana = false;
+  const [fx,fy,fw,fh] = data.frame, [vw,vh] = data.view;
+  const smallest = Math.min(...data.pieces.map(p => Math.min(p.width,p.height)));
+  let least = 1, most = 16, overview = zoomIdentity;
   let hintTimer = 0, mousePan = false;
   const scale = () => fit * transform.k;
   const screen = ([x,y]: Point): Point => transform.apply([ox + x * fit, oy + y * fit]);
@@ -101,23 +102,8 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       const text = texts.get(p.id)!;
       if (text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
     }
-    const frames: Candidate[][] = [];
-    for (const {text,box:[x,y,w,h]} of captions) {
-      const [left,top] = screen([x,y]);
-      const box = candidate(text,[left+4,top+5]);
-      if (onScreen(box) && box.left >= left && box.top >= top && box.right <= left+w*s && box.bottom <= top+h*s) frames.push([box]);
-    }
-    const matches = (a: string,b: string) => a.startsWith(b) || b.startsWith(a);
-    // First give matching place names a chance to replace their inset captions.
-    const reserved = frames.filter(([f]) => !names.some(([n]) => matches(f.label.name,n.label.name)));
-    let chosen = chooseLabelBoxes([...reserved,...names]);
-    for (const frame of frames) {
-      if (reserved.includes(frame) || chosen.some(b => matches(frame[0].label.name,b.label.name))) continue;
-      reserved.push(frame);
-      chosen = chooseLabelBoxes([...reserved,...names]);
-    }
     const visible = new Set<Label>();
-    for (const {label,x,y} of chosen) {
+    for (const {label,x,y} of chooseLabelBoxes(names)) {
       visible.add(label);
       label.el.setAttribute("transform",`translate(${x} ${y})`);
     }
@@ -139,7 +125,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   }
   const hintDuration = milliseconds(getComputedStyle(host).getPropertyValue("--hint-duration"));
   const surface = select(canvas);
-  const behavior = zoom<SVGSVGElement, unknown>().scaleExtent([1,16]).clickDistance(4).extent((): [Point,Point] => [[0,0],[width,height]])
+  const behavior = zoom<SVGSVGElement, unknown>().clickDistance(4).extent((): [Point,Point] => [[0,0],[width,height]])
     .filter((e: any) => (!e.ctrlKey || e.type === "wheel") && !e.button
       && !(e.target instanceof Element && e.target.closest(".loose") && (e.type === "mousedown" || (e.type === "touchstart" && e.touches.length < 2))))
     .on("start", (e: D3ZoomEvent<SVGSVGElement, unknown>) => { mousePan = e.sourceEvent?.type === "mousedown"; })
@@ -147,23 +133,32 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     .on("end", () => { mousePan = false; });
   const constrain = behavior.constrain();
   behavior.constrain((t,_extent,bounds) => {
-    if (![t.x,t.y,t.k].every(Number.isFinite) || t.k < 1 || t.k > 16) return transform;
+    if (![t.x,t.y,t.k].every(Number.isFinite) || t.k < least || t.k > most) return transform;
+    if (t.k === least) return overview; // いちばん引いたら、必ず全体が入る位置にそろえる
     return constrain(t, [[0,0],[width,height]], bounds);
   });
   if (mode !== "home") surface.call(behavior).on("dblclick.zoom", null);
-  function centerOn(k: number, p: Point) {
-    const next = zoomIdentity.translate(width/2, height/2).scale(k).translate(-ox-p[0]*fit, -oy-p[1]*fit);
-    const constrained = behavior.constrain()(next, [[0,0],[width,height]], behavior.translateExtent());
-    surface.call(behavior.transform, constrained);
+  function centered(k: number, [x,y]: Point) {
+    return zoomIdentity.translate(width/2,height/2).scale(k).translate(-ox-x*fit,-oy-y*fit);
   }
+  function centerOn(k: number, p: Point) {
+    const next = centered(Math.max(least,Math.min(most,k)),p);
+    surface.call(behavior.transform, behavior.constrain()(next, [[0,0],[width,height]], behavior.translateExtent()));
+  }
+  const at = (t: ZoomTransform) => Math.abs(transform.k-t.k)<1e-9 && Math.abs(transform.x-t.x)<1e-6 && Math.abs(transform.y-t.y)<1e-6;
   function resize() {
-    const middle = local([width/2,height/2]);
+    const initial = at(zoomIdentity), full = at(overview), middle = local([width/2,height/2]);
     width = Math.max(1,canvas.clientWidth); height = Math.max(1,canvas.clientHeight);
-    fit = Math.min(width/data.view[0], height/data.view[1]) * (mode === "home" ? .86 : .84);
-    ox = (width - fit*data.view[0])/2; oy = (height-fit*data.view[1])/2;
-    behavior.translateExtent([[0,0],[width,height]]);
-    if (transform.k > 1) centerOn(transform.k, middle);
-    else draw(zoomIdentity);
+    const margin = mode === "home" ? .86 : .84;
+    fit = Math.min(width/fw,height/fh)*margin;
+    ox = (width-fit*fw)/2-fx*fit; oy = (height-fit*fh)/2-fy*fit;
+    least = Math.min(1,Math.min(width/vw,height/vh)*margin/fit);
+    most = Math.max(16,32/(fit*smallest));
+    overview = least < 1 ? centered(least,[vw/2,vh/2]) : zoomIdentity;
+    const [x0,y0] = overview.invert([0,0]), [x1,y1] = overview.invert([width,height]);
+    behavior.scaleExtent([least,most]).translateExtent([[Math.min(0,x0),Math.min(0,y0)],[Math.max(width,x1),Math.max(height,y1)]]);
+    if (initial || full) surface.call(behavior.transform, initial ? zoomIdentity : overview);
+    else centerOn(transform.k,middle);
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -176,9 +171,9 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     fontsLoaded();
     document.fonts.addEventListener("loadingdone", fontsLoaded, {signal});
   });
-  function magnify(factor: number) {
-    if (!factor) surface.call(behavior.transform, zoomIdentity);
-    else surface.call(behavior.scaleBy, factor);
+  function magnify(factor: number, around?: Point) {
+    if (!factor) surface.call(behavior.transform, at(overview) ? zoomIdentity : overview);
+    else surface.call(behavior.scaleBy, factor, around);
   }
   if (mode !== "home") {
     const controls = document.createElement("div");
@@ -214,9 +209,9 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   function clearHint() { window.clearTimeout(hintTimer); hintLayer.replaceChildren(); }
   function hint(p: Piece) {
     clearHint();
-    const [x,y] = screen(p.center), small = Math.max(.01, Math.min(p.width,p.height));
+    const [x,y] = screen(p.center), small = Math.min(p.width,p.height);
     if (x < 14 || y < 14 || x > width-14 || y > height-14 || small*scale()<28)
-      centerOn(Math.min(16, Math.max(transform.k, 32/(fit*small))), p.center);
+      centerOn(Math.min(most, Math.max(transform.k, 32/(fit*small))), p.center);
     svg("path", hintLayer, { class: "hint-line", d: p.d, pathLength: 1 });
     const center = svg("g", hintLayer, { transform: `translate(${p.center.join(" ")})` });
     const rings = svg("g", center, { class: "rings", transform: `scale(${1/scale()})` });
@@ -231,7 +226,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
-    focus: centerOn, zoom: () => transform.k,
+    showAll: () => surface.call(behavior.transform,overview), focus: centerOn, zoom: () => transform.k,
     onChange(callback: () => void) { onViewChange = callback; },
     labelVisible(id: string) { return texts.get(id)?.el.style.visibility === ""; },
     reveal(point: Point) {

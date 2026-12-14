@@ -54,15 +54,9 @@ export function shape(polygons: Polygon[]) {
   return { center, labelPoints, width, height, left, top, area: ranked.reduce((sum,p) => sum+p.area, 0), thumbnail: ranked.filter(p => p.area >= area * .08).map(p => p.polygon) };
 }
 
-// The inset boxes are packed for display, so their screen Y cannot order island groups.
-const islandGroups = ["大島・神津島", "三宅島", "八丈島", "青ヶ島", "トカラ", "奄美", "小笠原", "沖縄県", "沖縄本島", "大東", "宮古", "八重山"];
-export function insetOrder(label?: string) {
-  return label ? 1 + islandGroups.indexOf(label) : 0;
-}
-
-export function arrange(pieces: { id: string; yomi: string; center: Point; islandGroup?: number }[], level: Level) {
+export function arrange(pieces: { id: string; yomi: string; center: Point }[], level: Level) {
   const list = [...pieces];
-  if (level === "easy") list.sort((a, b) => (a.islandGroup ?? 0) - (b.islandGroup ?? 0) || a.center[1] - b.center[1]);
+  if (level === "easy") list.sort((a, b) => a.center[1] - b.center[1]);
   if (level === "normal") {
     const collator = new Intl.Collator("ja");
     list.sort((a, b) => collator.compare(a.yomi, b.yomi));

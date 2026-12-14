@@ -192,7 +192,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     view.canvas.addEventListener("keydown",e => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.key === "Enter" && e.repeat)) return;
       if (e.key === "Escape") { cards.focus(); return; }
-      if (["+","=","-","0"].includes(e.key)) { e.preventDefault(); view.magnify(e.key === "0" ? 0 : e.key === "-" ? 1/1.6 : 1.6); return; }
+      if (["+","=","-","0"].includes(e.key)) { e.preventDefault(); view.magnify(e.key === "0" ? 0 : e.key === "-" ? 1/1.6 : 1.6, cross.hidden ? undefined : cursor); return; }
       if (!selected || done) return;
       const step = e.shiftKey ? 4 : 24;
       const moves: Record<string,Point> = {ArrowUp:[0,-step],ArrowDown:[0,step],ArrowLeft:[-step,0],ArrowRight:[step,0]};
@@ -209,11 +209,11 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     if (tutorial) {
       const largest = data.pieces.reduce((a,b) => a.area >= b.area ? a : b);
       intro.hidden = false; cards.choose(largest.id); cards.scrollTo(largest.id);
-    }
+    } else if (!away.size && (data.frame[2] < data.view[0] || data.frame[3] < data.view[1])) message("離島は「全体」で見えます");
     function complete() {
       done = true; time.stop(); state.seconds = Math.floor(time.seconds());
       const improved = finish(year,id,level,state.seconds);
-      view.magnify(0); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
+      view.showAll(); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
