@@ -214,8 +214,10 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   function hint(p: Piece) {
     clearHint();
     const [x,y] = screen(p.center), small = Math.min(p.width,p.height);
-    if (x < 14 || y < 14 || x > width-14 || y > height-14 || small*scale()<28)
+    const covered = () => screen(p.center)[1] > height-66; // 下のボタンの列に隠れる所
+    if (x < 14 || y < 14 || x > width-14 || covered() || small*scale()<28)
       centerOn(Math.min(most, Math.max(transform.k, 32/(fit*small))), p.center);
+    for (let i = 0; i < 3 && covered(); i++) centerOn(transform.k*1.6, p.center); // 端で動かせないときは拡大する
     svg("path", hintLayer, { class: "hint-line", d: p.d, pathLength: 1 });
     const center = svg("g", hintLayer, { transform: `translate(${p.center.join(" ")})` });
     const rings = svg("g", center, { class: "rings", transform: `scale(${1/scale()})` });

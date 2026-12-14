@@ -71,7 +71,8 @@ export function arrange(pieces: { id: string; yomi: string; center: Point }[], l
 export function placement(mode: "drag" | "tap", level: Level, delta: Point, shortSide: number, inside: boolean, onMap: boolean) {
   if (!onMap) return "cancel";
   const distance = Math.hypot(...delta);
-  if (mode === "tap") return inside || (shortSide < 24 && distance <= 16) ? "correct" : "loose";
+  // くの字の形は中心がふちぎりぎりになるので、大きいピースでも中心のすぐ近くは正解にする
+  if (mode === "tap") return inside || distance <= (shortSide < 24 ? 16 : 8) ? "correct" : "loose";
   const [minimum, cap, fraction, large] = {
     easy: [16, 36, .6, .25], normal: [12, 24, .45, .18], hard: [9, 14, .3, .1]
   }[level];

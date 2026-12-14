@@ -16,7 +16,8 @@ test("配置判定は画面上の距離・難易度・形・地図の外を区�
       assert.equal(placement("tap",level,[16,1],side,false,true),"loose");
       assert.equal(placement("tap",level,[100,100],side,true,true),"correct");
     }
-    assert.equal(placement("tap",level,[0,0],24,false,true),"loose");
+    assert.equal(placement("tap",level,[8,0],24,false,true),"correct");
+    assert.equal(placement("tap",level,[9,0],24,false,true),"loose");
     for (const mode of ["drag","tap"] as const) assert.equal(placement(mode,level,[0,0],5,true,false),"cancel");
   }
 });

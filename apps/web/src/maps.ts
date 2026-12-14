@@ -49,8 +49,10 @@ export async function loadMap(year: string, id: string, signal: AbortSignal) {
 
 export function cropCity(topo: MapFile, code: string, name: string): MapFile {
   const { pieces, context } = topo.objects;
-  const geometries = pieces.geometries.filter(g => g.properties!.to === code);
-  const others = pieces.geometries.filter(g => g.properties!.to !== code).map(g => ({ ...g, properties: {} }));
+  // 県をまたいで入った町村は、context のほうに to を持って入っている
+  const all = [...pieces.geometries, ...context.geometries as typeof pieces.geometries];
+  const geometries = all.filter(g => g.properties?.to === code);
+  const others = all.filter(g => g.properties?.to !== code).map(g => ({ ...g, properties: {} }));
   const collection = { ...pieces, geometries };
   const [[x,y],[right,bottom]] = geoPath().bounds(feature(topo,collection));
   const w = right-x, h = bottom-y, s = 1000/Math.max(w,h);
@@ -58,7 +60,7 @@ export function cropCity(topo: MapFile, code: string, name: string): MapFile {
   const [mx,my,k] = topo.merc;
   const { frame: _frame, ...rest } = topo;
   return { ...rest,
-    objects: { pieces: collection, context: { ...context, geometries: [...context.geometries,...others] } },
+    objects: { pieces: collection, context: { ...context, geometries: others } },
     transform: { scale: [sx*s,sy*s], translate: [(tx-x)*s,(ty-y)*s] },
     view: [Math.round(w*s*10)/10,Math.round(h*s*10)/10],
     merc: [mx+x/k,my-y/k,k*s], insets: [],

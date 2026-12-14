@@ -26,6 +26,8 @@ const MAX_PIECES = 320;
 const encoding = opt("encoding");
 const OUT = join(ROOT, "../apps/web/src/maps", year);
 const YOMI = JSON.parse(readFileSync(join(ROOT, "data/ref/municipality_yomi.json"), "utf8"));
+// 昔の市町村の読み（年 → コードか「県＋郡＋名前」→ よみ）。分からないものは入れない
+const PAST_YOMI = JSON.parse(readFileSync(join(ROOT, "data/ref/past_yomi.json"), "utf8"))[year] ?? {};
 
 const REGIONS = [
   ["01"],
@@ -112,20 +114,22 @@ const intersects = ([w,s,e,n]) => `(this.bounds[2] > ${w} && this.bounds[0] < ${
 
 // 2024 年版から政令市の区は N03_005、市名は N03_004。それ以前は N03_003 が政令市名で N03_004 が区名
 const WARD_OF_OLD = `(!$.properties.N03_005 && (${JSON.stringify(CITIES)})[N03_003] && /区$/.test(N03_004))`;
+// 1960年代までの版は、無くなった市町村のコードが「県＋000」だけなので、県＋郡名＋市町村名を代わりにする
+const OWN_CODE = `(!N03_004 || /未定/.test(N03_004)) ? N03_007.slice(0, 2) + '000' : N03_007.slice(2) == '000' ? N03_007.slice(0, 2) + (N03_003 || '') + N03_004 : N03_007`;
 async function base(files, name) {
   const path = join(ROOT, `data/interim/base-${name}.msx`);
   if (existsSync(path)) return path;
   await run(MAPSHAPER, [
     "12gb", "-i", ...files, ...(files.length > 1 ? ["combine-files"] : []), ...(encoding ? [`encoding=${encoding}`] : []),
     ...(files.length > 1 ? ["-merge-layers"] : []),
-    "-each", `code = $.properties.N03_005 ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : N03_007, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : N03_004`,
+    "-each", `code = $.properties.N03_005 ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${OWN_CODE}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : N03_004`,
     "-dissolve", "code", "copy-fields=pref,gun,city",
     "-proj", "webmercator", "-simplify", "interval=20", "visvalingam", "planar", "keep-shapes", "-clean", "rewind", "-o", path,
   ]);
   return path;
 }
 
-// 昔のピースの代表点が、今の版のどの市区町村に入るか（code → { ncode, ncity }）。--now が無いときは空
+// 昔のピースが、今の版のどの市区町村といちばん広く重なるか（code → { ncode, ncity }）。--now が無いときは空
 const NOW = new Map();
 async function joinNow(oldBase) {
   const nowBase = await base([NOW_SRC], "now-" + NOW_SRC.split("/").pop());
@@ -137,8 +141,8 @@ async function joinNow(oldBase) {
   await run(MAPSHAPER, [
     "8gb", "-i", oldJson, nowJson, "combine-files", "-rename-layers", "old,now",
     "-rename-fields", "ncode=code,ncity=city", "target=now",
-    "-points", "inner", "target=old", "-join", "now", "fields=ncode,ncity", "target=old",
-    "-o", out, "target=old", "format=json",
+    "-filter", "ncode.slice(2) != '000'", "target=now", "-join", "now", "largest-overlap", "fields=ncode,ncity", "target=old",
+    "-drop", "geometry", "target=old", "-o", out, "target=old", "format=json",
   ], { maxBuffer: 1 << 26 });
   for (const r of JSON.parse(readFileSync(out, "utf8"))) if (r.ncode) NOW.set(r.code, r);
 }
@@ -156,7 +160,9 @@ async function build(file, basePath, extents) {
   const size = longSide(main), fine = Math.max(20, size / 2500);
   const near = intersects(around(main,.95));
   const isPiece = `${JSON.stringify(file.prefs)}.indexOf(code.slice(0,2)) >= 0 && code.slice(2) != '000'`;
-  const key = file.byPref ? `(${isPiece}) ? code.slice(0,2) : 'x'` : `(${isPiece}) ? code : 'x' + code.slice(0,2)`;
+  // 県をまたいで今の市に入った昔の町村。この地図ではまわりの陸地だが、「今の市」に切り出すときはピースになる
+  const guests = file.byPref ? [] : [...NOW].filter(([code, n]) => !code.endsWith("000") && file.prefs.includes(n.ncode.slice(0, 2)) && !file.prefs.includes(code.slice(0, 2))).map(([code]) => code);
+  const key = file.byPref ? `(${isPiece}) ? code.slice(0,2) : 'x'` : `(${isPiece}) ? code : 'x' + (${JSON.stringify(guests)}.indexOf(code) >= 0 ? code : code.slice(0,2))`;
   const tmp = join(TMP, `${file.id}.json`);
   async function shapes(whole) {
     const far = whole && around(whole,1.5);
@@ -203,23 +209,24 @@ async function build(file, basePath, extents) {
   const toView = (px, py) => [(px - all[0]) * k, (all[3] - py) * k];
   for (const f of [...pieces, ...context]) mapCoords(f, toView);
 
-  for (const f of pieces) {
-    if (!polysOf(f.geometry).length) throw new Error(`${file.id}: 形が無くなった ${f.properties.key}`);
-    const p = f.properties;
-    const name = file.byPref ? p.pref : p.city;
-    const id = file.byPref ? p.key : p.code;
-    // 昔の版は、今と同じ名前のときだけ今のよみがなを使う（コードの使い回しで取り違えないため）。無ければ漢字のまま
+  const describe = (f, id, name) => {
+    // 昔の版は、今と同じ名前のときだけ今のよみがなを使う（コードの使い回しで取り違えないため）。ほかは昔の読みの表、無ければ漢字のまま
     const n = NOW.get(id);
-    const yomi = NOW_SRC && !file.byPref ? (n?.ncity === name ? YOMI[n.ncode] : undefined) : YOMI[id];
+    const yomi = NOW_SRC && !file.byPref ? (n?.ncity === name ? YOMI[n.ncode] : PAST_YOMI[id]) : YOMI[id];
     if (!yomi && !NOW_SRC) throw new Error(`よみがなが無い: ${id} ${name}`);
     if (!yomi) noYomi.set(id, name);
-    f.pref = p.pref;
-    f.gun = p.gun;
     f.properties = { id, name, yomi: yomi ?? name };
     if (n && !file.byPref) {
       f.properties.to = n.ncode;
       if (n.ncity !== name) f.properties.now = n.ncity;
     }
+  };
+  for (const f of pieces) {
+    if (!polysOf(f.geometry).length) throw new Error(`${file.id}: 形が無くなった ${f.properties.key}`);
+    const p = f.properties;
+    f.pref = p.pref;
+    f.gun = p.gun;
+    describe(f, file.byPref ? p.key : p.code, file.byPref ? p.pref : p.city);
   }
   // 同じ名前の町村があるときだけ、県名（同じ県の中なら郡名）を添える
   for (const f of pieces) {
@@ -228,10 +235,12 @@ async function build(file, basePath, extents) {
   }
   pieces.sort((a, b) => a.properties.id.localeCompare(b.properties.id));
   const codes = pieces.map(f => f.properties.id);
-  // 出さない地方も過不足の検査には含める
-  if (file.id.startsWith("region-") && pieces.length > MAX_PIECES)
-    return { id: file.id, n: pieces.length, codes, kb: 0 };
-  for (const f of context) f.properties = {};
+  for (const f of context) {
+    const { key, pref, city } = f.properties, code = key.slice(1);
+    if (!guests.includes(code)) { f.properties = {}; continue; }
+    describe(f, code, city);
+    f.properties.of = pref;
+  }
 
   const fc = (features) => ({ type: "FeatureCollection", features });
   const topo = topology({ pieces: fc(pieces), context: fc(context) }, framed ? 1e6 : 1e5);
@@ -248,6 +257,11 @@ async function build(file, basePath, extents) {
     geoms[i].properties.c = color[i];
     rest.delete(i);
   }
+  const extra = topo.objects.context.geometries.filter((g) => g.properties?.id), joined = [...geoms, ...extra], near2 = extra.length ? neighbors(joined) : [];
+  extra.forEach((g, i) => {
+    const used = near2[geoms.length + i].map((j) => joined[j].properties.c);
+    g.properties.c = [0, 1, 2, 3, 4].find((n) => !used.includes(n)) ?? 0;
+  });
   const r1 = (n) => Math.round(n * 10) / 10;
   topo.view = [r1((all[2] - all[0]) * k), r1((all[3] - all[1]) * k)];
   const rect = ([w,s,e,n]) => [...toView(w,n),(e-w)*k,(n-s)*k].map(r1);
@@ -283,7 +297,8 @@ await run(MAPSHAPER, ["8gb", "-i", basePath, "-filter", "code.slice(0,2) == '13'
 const tokyo = JSON.parse(readFileSync(extPath, "utf8")).filter(({b:[w,s,e,n]}) => withinTokyo((w+e)/2,(s+n)/2));
 for (const e of extents.filter(e => e.code.startsWith("13"))) e.tokyo = union(tokyo.filter(t => t.code === e.code).map(t => t.b));
 
-const queue = [...FILES], done = [];
+// 昔の年の地方は 1 枚が数百〜二千ピースになるので作らない
+const queue = FILES.filter((f) => !(NOW_SRC && f.id.startsWith("region-"))), done = [];
 await Promise.all(
   Array.from({ length: Math.min(6, availableParallelism()) }, async () => {
     for (let f; (f = queue.shift()); ) done.push(await build(f, basePath, extents));
@@ -292,7 +307,7 @@ await Promise.all(
 
 // 確かめ：全市区町村が県・地方のどちらにもちょうど 1 回ずつ出る
 const want = extents.map((e) => e.code).filter((c) => !c.endsWith("000")).sort().join();
-for (const kind of ["pref-", "region-"]) {
+for (const kind of NOW_SRC ? ["pref-"] : ["pref-", "region-"]) {
   const got = done.filter((d) => d.id.startsWith(kind)).flatMap((d) => d.codes).sort().join();
   if (got !== want) throw new Error(`${kind}: ピースの過不足がある`);
 }
@@ -300,19 +315,17 @@ done.sort((a, b) => a.id.localeCompare(b.id));
 const catalog = Object.fromEntries(done.filter(d => d.id !== "home" && d.n <= MAX_PIECES).map(d => [d.id, d.n]));
 const cities = {};
 if (NOW_SRC) {
-  for (const d of done.filter(d => d.id.startsWith("pref-"))) {
-    const pref = d.id.slice(5), counts = {}, names = {};
-    for (const code of d.codes) {
-      const n = NOW.get(code);
-      if (!n || !n.ncode.startsWith(pref)) continue;
-      counts[n.ncode] = (counts[n.ncode] ?? 0) + 1;
-      names[n.ncode] = n.ncity;
-    }
-    for (const to of Object.keys(counts).sort()) {
-      if (counts[to] < 2) continue;
-      catalog[`city-${to}`] = counts[to];
-      cities[to] = names[to];
-    }
+  const counts = {}, names = {};
+  for (const code of done.filter(d => d.id.startsWith("pref-")).flatMap(d => d.codes)) {
+    const n = NOW.get(code);
+    if (!n) continue;
+    counts[n.ncode] = (counts[n.ncode] ?? 0) + 1;
+    names[n.ncode] = n.ncity;
+  }
+  for (const to of Object.keys(counts).sort()) {
+    if (counts[to] < 2) continue;
+    catalog[`city-${to}`] = counts[to];
+    cities[to] = names[to];
   }
 }
 writeFileSync(join(OUT, "catalog.json"), JSON.stringify(catalog));

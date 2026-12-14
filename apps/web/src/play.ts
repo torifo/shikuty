@@ -1,4 +1,4 @@
-import { cityIds, isCity, loadMap, mapName, openMap, pieceName, type MapData, type Piece } from "./maps.ts";
+import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, type MapData, type Piece } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
 import { arrange, contains, direction, formatTime, milliseconds, placement, type Level, type Point } from "./rules.ts";
@@ -248,13 +248,14 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         const next = "region-"+(Number(id.slice(7))%8+1);
         link.innerHTML = `<small>次の地方</small>${mapName(next).replace(/地方$/, "")}`; link.href = "#/play/"+year+"/"+next+"/"+level;
       } else {
-        const next = "pref-"+String(Number(id.slice(5))%47+1).padStart(2,"0");
+        const size = counts(year), prefs = Object.keys(size).filter(key => key.startsWith("pref-")).sort();
+        const next = prefs[(prefs.indexOf(id)+1)%prefs.length];
         link.href = "#/play/"+year+"/"+next+"/"+level;
         link.innerHTML = `<small>次の都道府県</small>${mapName(next)}`;
         void loadMap(year,"japan",signal).then(japan => {
           if (signal.aborted) return;
           const index = japan.pieces.findIndex(p => p.id === id.slice(5));
-          const neighbor = japan.neighbors[index].map(i => "pref-"+japan.pieces[i].id).find(key => !cleared(year,key));
+          const neighbor = japan.neighbors[index].map(i => "pref-"+japan.pieces[i].id).find(key => key in size && !cleared(year,key));
           if (neighbor) {
             link.href = "#/play/"+year+"/"+neighbor+"/"+level;
             link.innerHTML = `<small>となり</small>${mapName(neighbor)}`;

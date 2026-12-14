@@ -20,6 +20,7 @@ function route() {
   function render() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
+    if (kind === "home") void renew();
     document.title = kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
     cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : home.mount(root,{restart:route});
     if (current > 1) {
@@ -50,4 +51,18 @@ root.addEventListener("click", e => {
   }
 });
 window.addEventListener("hashchange",route);
+// スマホは開きっぱなしのタブを古い版のまま復元する。ホームにいるときに新しい版が出ていたら読み直す
+const own = document.querySelector<HTMLScriptElement>("script[type=module][src]")!.src;
+async function renew() {
+  const home = () => !document.hidden && location.hash === "#/";
+  if (!home()) return;
+  try {
+    const src = /<script type="module"[^>]* src="([^"]+)"/.exec(await (await fetch("/",{cache:"no-store"})).text())?.[1];
+    // 読み直しても変わらないときに繰り返さないよう、同じ版への読み直しは 1 回だけ
+    if (!src || new URL(src,location.href).href === own || sessionStorage.getItem("shikuty:renewed") === src || !home()) return;
+    sessionStorage.setItem("shikuty:renewed",src); location.reload();
+  } catch { /* 通信や保存ができないときは今の版のまま */ }
+}
+document.addEventListener("visibilitychange",renew);
+window.addEventListener("pageshow",renew);
 route();
