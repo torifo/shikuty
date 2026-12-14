@@ -63,7 +63,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     ${segment("level","難易度",levels,["EASY","NORMAL","HARD"])}<p class="description"></p>
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
     <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li${r.conquered ? ' class="conquered"' : ""}><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span></li>`).join("")}</ul></section>
-    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief(year) ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}一部の小さな島は省いています。</footer></main>`;
+    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}一部の小さな島は省いています。</footer></main>`;
   const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
   const citySelect = root.querySelector<HTMLSelectElement>(".city-select")!;
   let view: MapView | undefined;

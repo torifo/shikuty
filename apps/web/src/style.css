@@ -76,6 +76,10 @@ legend { padding:0; margin-bottom:12px; font-size:20px; font-weight:700 }
 .era.now,.era[aria-pressed="true"] { border-color:var(--main); background:var(--card); color:var(--main); font-weight:700 }
 button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .era small { margin-left:8px; font-size:12px; font-weight:700; color:var(--accent-ink) }
+.time-entry { width:100%; margin-top:10px }
+.time-entry small { font-size:13px; font-weight:500; color:var(--sub); font-variant-numeric:tabular-nums }
+.time-entry .icon,.time-link .icon { width:16px; height:16px; fill:currentColor; transition:translate var(--short) var(--spring) }
+.time-entry:hover .icon,.time-link:hover .icon { translate:2px 0 }
 .description,.stats { font-size:14px; color:var(--sub) }
 .description { margin-top:10px }
 .launch { margin-top:24px; padding-top:18px; border-top:1px solid var(--line) }
@@ -114,8 +118,13 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .wide { stroke-width:calc(18px * var(--k)); stroke-opacity:.35 }
 .middle { stroke-width:calc(9px * var(--k)); stroke-opacity:.75 }
 .narrow { stroke-width:calc(3px * var(--k)); stroke-opacity:.22; filter:drop-shadow(0 1px 1px var(--edge)) drop-shadow(0 2px 2px var(--edge)) }
-.plate { fill:var(--plate); stroke:var(--edge); stroke-width:calc(1.2px * var(--k)) }
+.plate { fill:var(--plate) }
+.coast { fill:none; stroke:var(--edge); stroke-width:calc(1.2px * var(--k)) }
+/* となりのふたとの隙間から地形がのぞかないよう、ふたは同じ色の線で少し広げる */
+.covers { fill:var(--plate); stroke:var(--plate); stroke-width:1.5px; pointer-events:none }
+:root:not([data-relief]) .covers { display:none }
 .slots { stroke:var(--slot); stroke-width:calc(1px * var(--k)) }
+.borders { fill:none; stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(2.2px * var(--k)); pointer-events:none }
 .c0 { --fill:var(--c0) } .c1 { --fill:var(--c1) } .c2 { --fill:var(--c2) } .c3 { --fill:var(--c3) } .c4 { --fill:var(--c4) }
 .piece-fill { fill:var(--fill,var(--plate)); fill-rule:evenodd; stroke:var(--edge); stroke-width:calc(.85px * var(--k)) }
 .home-map .piece { --fill:var(--home-land); cursor:pointer }
@@ -127,11 +136,14 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .home-map [data-scope]:not([data-scope="japan"]) .chosen .piece-fill { stroke:var(--accent); stroke-width:calc(2px * var(--k)); fill:color-mix(in srgb,var(--accent) 60%,var(--fill)) }
 .home-map .piece:hover .piece-fill,.raised .piece-fill { stroke:var(--accent); stroke-width:calc(2.5px * var(--k)); fill:var(--c1) }
 .raised .piece-fill { transform:translateY(-1px) }
+.nation .piece { cursor:pointer }
 /* 標高の絵があるときの塗り。隣のピースと見分けがつくよう境界線は少し濃くする */
 .relief-defs { position:absolute; width:0; height:0; overflow:hidden }
-[data-relief] .piece-fill { fill:var(--relief) }
-[data-relief] :not(.raised) > .piece-fill { stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(1.05px * var(--k)) }
-.map-svg.united .piece-fill { fill:var(--c0); stroke:var(--c0); transition:fill 900ms var(--steady),stroke 900ms var(--steady) }
+[data-relief] .c0:not(.piece) { --fill:var(--relief0) } [data-relief] .c1:not(.piece) { --fill:var(--relief1) } [data-relief] .c2:not(.piece) { --fill:var(--relief2) } [data-relief] .c3:not(.piece) { --fill:var(--relief3) } [data-relief] .c4:not(.piece) { --fill:var(--relief4) }
+[data-relief] .piece .piece-fill { fill-opacity:.2 }
+[data-relief] :not(.raised) > .piece-fill { stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(1.05px * var(--k)); stroke-opacity:.8 }
+:where(:root:not([data-relief])) .map-svg.united .piece-fill { fill:var(--c0); stroke:var(--c0); transition:fill 900ms var(--steady),stroke 900ms var(--steady) }
+[data-relief] .map-svg.united .piece-fill { fill-opacity:0; stroke-opacity:0; transition:fill-opacity 900ms var(--steady),stroke-opacity 900ms var(--steady) }
 .map-svg.united .slots { stroke:var(--clear); transition:stroke 900ms var(--steady) }
 .labels,.hint-layer,.loose-shadow { pointer-events:none }
 .labels text { fill:var(--ink); stroke:var(--white); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; font:700 13px var(--body) }
@@ -175,7 +187,9 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .zoom-btn { width:46px; padding:0 }
 /* 狭い画面では右下のズームボタンとぶつからないよう、片付けるを上の段へ回す */
 .map-tools { left:10px; flex-wrap:wrap-reverse; max-width:calc(100% - 170px) }
-.map-tools button,.zoom-btn,.place-info,.toast,.tutorial { box-shadow:var(--small-shadow) }
+/* スマホでは「かな」と拡大の間、PC では真ん中 */
+.time-link { position:absolute; z-index:1; left:66px; bottom:10px; padding:0 12px; white-space:nowrap }
+.map-tools button,.zoom-btn,.time-link,.place-info,.toast,.tutorial { box-shadow:var(--small-shadow) }
 .map-tools button { padding:0 10px; font-size:14px }
 .map-tools .years { display:flex; flex:none; gap:inherit; white-space:nowrap }
 .messages,.place-info { position:absolute; top:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 24px); width:max-content; pointer-events:none }
@@ -252,10 +266,54 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .board { grid-template-columns:minmax(0,1fr) calc(212px + env(safe-area-inset-right)) }
   .cards { grid-template-columns:repeat(2,88px) }
 }
+.time { --bars:44px; height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr) calc(112px + env(safe-area-inset-bottom)); padding-left:env(safe-area-inset-left); overflow:hidden }
+.time-stage,.time-canvas { position:absolute; inset:0 }
+.time-canvas { width:100%; height:100%; touch-action:none }
+.time-now { position:absolute; z-index:1; top:8px; left:14px; display:grid; pointer-events:none; color:var(--ink); font-variant-numeric:tabular-nums;
+  text-shadow:0 0 2px var(--card),0 0 2px var(--card),0 0 4px var(--card),0 0 6px var(--card) }
+.time-now strong { font:700 44px/1.15 var(--head); font-variant-numeric:tabular-nums }
+.time-now span { font-size:15px; font-weight:700 }
+.time-now small { font-size:13px; color:var(--sub); font-weight:700; animation:fade 600ms var(--steady) both }
+.time-pick { top:auto; bottom:66px; z-index:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:2px 6px; color:var(--sub); font-weight:700 }
+.time-pick .icon { width:14px; height:14px }
+.time-pick .now { color:var(--accent-ink) }
+.time .zoom-tools { z-index:1 }
+.timeline { display:flex; align-items:center; gap:12px; padding:0 max(16px,calc((100% - 1000px)/2)) env(safe-area-inset-bottom); padding-right:max(16px,calc((100% - 1000px)/2),env(safe-area-inset-right)); background:var(--card); border-top:var(--divider) }
+.time-play { width:46px; flex:none; padding:0 }
+.time-play .icon { display:none; fill:currentColor; animation:pop var(--short) var(--spring) }
+.time-play[data-state="play"] .icon:nth-child(1),.time-play[data-state="pause"] .icon:nth-child(2),.time-play[data-state="replay"] .icon:nth-child(3) { display:block }
+@keyframes pop { from { scale:.5; opacity:0 } }
+.time-track { --p:0; position:relative; flex:1; min-width:0; height:calc(var(--bars) + 44px); touch-action:none; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; border-radius:var(--r) }
+.timeline[aria-disabled="true"] .time-track,.timeline[aria-disabled="true"] .time-play { opacity:.5; pointer-events:none }
+.time-bars { position:absolute; left:0; right:0; top:18px; height:var(--bars); display:flex; align-items:flex-end; color:color-mix(in srgb,var(--main) 25%,transparent) }
+.time-bars.past { color:var(--main); clip-path:inset(0 calc(100% - var(--p) * 100%) 0 0) }
+.time-bars i { flex:1; height:max(3px,calc(var(--h) * 100%)); background:linear-gradient(currentColor 0 0) center/70% 100% no-repeat }
+.era-row { position:absolute; left:0; right:0; top:0; height:18px }
+.era-band { position:absolute; bottom:2px; height:3px; border-radius:99px; background:color-mix(in srgb,var(--main) 40%,transparent) }
+.era-name { position:absolute; top:0; left:clamp(0px,calc(var(--a) * 100%),calc(100% - 6.2em)); font-size:11px; line-height:14px; font-weight:700; color:var(--main); white-space:nowrap }
+.time-ticks { position:absolute; left:0; right:0; bottom:0; height:16px }
+.time-ticks span { position:absolute; width:2.6em; text-align:center; left:clamp(0px,calc(var(--a) * 100% - 1.3em),calc(100% - 2.6em)); font-size:12px; line-height:16px; color:var(--sub); font-variant-numeric:tabular-nums }
+.time-thumb { position:absolute; top:16px; height:calc(var(--bars) + 4px); left:calc(var(--p) * 100%); width:2px; margin-left:-1px; background:var(--accent); pointer-events:none }
+.time-thumb::after { content:""; position:absolute; left:50%; bottom:-8px; width:16px; height:16px; margin-left:-8px; border-radius:var(--round); background:var(--accent); border:2px solid var(--white); box-shadow:var(--small-shadow); transition:scale var(--short) var(--spring) }
+.time-track.grabbing .time-thumb::after { scale:1.25 }
+@media(min-width:768px) {
+  .time-link { left:50%; translate:-50% 0 }
+  .eras:has(+ .time-entry) { display:inline-flex; vertical-align:top }
+  .time-entry { width:auto; margin-left:16px }
+  .time { --bars:64px; grid-template-rows:56px minmax(0,1fr) calc(132px + env(safe-area-inset-bottom)) }
+  .time-now strong { font-size:64px }
+  .time-now span { font-size:18px }
+  .time-pick { bottom:14px }
+}
+@media(orientation:landscape) and (max-height:500px) {
+  .time { --bars:30px; grid-template-rows:56px minmax(0,1fr) calc(84px + env(safe-area-inset-bottom)) }
+  .time-now strong { font-size:36px }
+}
 @media(max-width:360px) {
   .scope-block .segment i { display:none }
   .zoom-tools,.map-tools { gap:2px }
   .zoom-tools { right:4px } .map-tools { left:4px }
+  .time-link { left:57px; padding:0 8px; font-size:14px }
 }
 html[data-screen="play"]::view-transition-new(root) { animation:enter var(--page) var(--steady) both }
 @keyframes enter { from { opacity:0; transform:scale(.96) } }
@@ -270,6 +328,7 @@ html[data-screen="play"]::view-transition-new(root) { animation:enter var(--page
   .hint-line { animation:fade-out 250ms linear calc(var(--hint-duration) - 250ms) forwards; stroke-dasharray:none }
   .raised .piece-fill { transform:none }
   .arrived,.arrived .piece-fill { animation:fade var(--fade) linear }
+  .time-play .icon,.time-now small { animation:none }
   .leaving { animation:fade-out var(--fade) linear forwards }
   ::view-transition-old(root) { animation:fade-out var(--fade) linear both }
   ::view-transition-new(root),html[data-screen="play"]::view-transition-new(root) { animation:fade var(--fade) linear both }

@@ -13,13 +13,20 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attr
 export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" | "look", signal: AbortSignal, level?: Level) {
   const canvas = svg("svg", host, { class: "map-svg", role: mode === "home" ? "img" : "application",
     "aria-label": mode === "play" ? "地図。矢印で移動、Enterで置く、Escapeでトレイへ" : "選択地図", tabindex: mode === "home" ? -1 : 0 });
-  if (mode !== "home") showRelief(data, signal);
   const world = svg("g", canvas);
   svg("path", world, { d: data.context, class: "context" });
   for (const { box: [x,y,width,height] } of data.insets) svg("rect", world, { x,y,width,height, class: "inset" });
   for (const cls of ["shadow wide","shadow middle","shadow narrow","plate"]) svg("path", world, { class: cls, d: data.plate });
+  // 地形は 1 枚だけ敷き、まだ置いていない所に紙の色のふたをする（ピースごとに絵を貼ると拡大縮小が重い）
+  const ground = svg("g", world, { "clip-path": "url(#land)" }), covers = svg("g", world, { class: "covers", "clip-path": "url(#land)" }), coverOf = new Map<string, SVGPathElement>();
+  if (mode !== "home") {
+    svg("path", svg("clipPath", canvas, { id: "land" }), { d: data.plate });
+    showRelief(data, ground, signal);
+  }
+  svg("path", world, { class: "coast", d: data.plate });
   if (level === "easy") svg("path", world, { class: "slots", d: data.slots });
-  const shapes = svg("g", world);
+  const shapes = svg("g", world), borders = svg("path", world, { class: "borders", d: data.borders });
+  if (mode === "play" && level !== "easy") borders.style.display = "none"; // 置く前の手がかりになるので、完成してから出す
   const labels = svg("g", canvas, { class: "labels" });
   // 置きっぱなしのピースは地名より上、ヒントより下。地名は world の外なので、同じ変形を持つ別の g に載せる
   const over = svg("g", canvas);
@@ -38,7 +45,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     const g = svg("g", shapes, { class: `piece c${p.c}`, "data-id": p.id });
     svg("path", g, { class: "piece-fill", d: p.d });
     if (mode === "home") svg("title", g).textContent = p.name;
-    if (mode === "play") g.style.display = "none";
+    if (mode === "play") { g.style.display = "none"; coverOf.set(p.id, svg("path", covers, { d: p.d })); }
     else if (mode === "look") {
       placed.add(p.id);
       g.setAttribute("role","img"); g.setAttribute("aria-label",pieceName(p));
@@ -192,7 +199,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   function show(p: Piece, from?: Point) {
     placed.add(p.id);
     const node = nodes.get(p.id)!;
-    node.style.display = "";
+    node.style.display = ""; coverOf.get(p.id)?.remove();
     if (from) {
       node.style.setProperty("--dx", (from[0]-p.center[0])+"px");
       node.style.setProperty("--dy", (from[1]-p.center[1])+"px");
@@ -232,7 +239,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
-    showAll: () => surface.call(behavior.transform,overview), focus: centerOn, zoom: () => transform.k,
+    showAll() { borders.style.display = ""; surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
     unite(on: boolean) {
       united = on; canvas.classList.toggle("united",on); labelLayout();
       for (const g of nodes.values()) g.setAttribute("aria-hidden",String(on));

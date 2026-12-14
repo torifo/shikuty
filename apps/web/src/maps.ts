@@ -26,6 +26,8 @@ interface MapFile extends Topology<{ pieces: { type: "GeometryCollection"; geome
 }
 export const counts = (year: string): Record<string, number> => catalogs()[`./maps/${year}/catalog.json`];
 export const validMap = (year: string, id: string) => validYear(year) && Object.hasOwn(counts(year), id);
+// 昔の県はパズルには多すぎるものがある。見るだけなら全部の県を開ける
+export const lookable = (year: string, id: string) => validMap(year, id) || (validYear(year) && PREFECTURES.some(p => "pref-" + p.code === id));
 export const isCity = (id: string) => id.startsWith("city-");
 export const cityIds = (year: string) => Object.keys(counts(year)).filter(isCity).sort();
 export const regionId = (code: string) => "region-" + (1 + REGIONS.findIndex(r => r.prefCodes.includes(code)));
@@ -67,6 +69,8 @@ export function cropCity(topo: MapFile, code: string, name: string): MapFile {
     groups: [{ name, yomi: name, ids: geometries.map(g => g.properties!.id) }] };
 }
 
+const prefOf = (g: { properties?: unknown }) => (g.properties as Properties).id.slice(0,2);
+
 export function decodeMap(topo: MapFile, id: string) {
   const path = geoPath().digits(2);
   const collection = topo.objects.pieces;
@@ -79,6 +83,8 @@ export function decodeMap(topo: MapFile, id: string) {
   });
   return { pieces, groups: topo.groups, view: topo.view, frame: topo.frame ?? [0,0,...topo.view] as Rect, merc: topo.merc, insets: topo.insets,
     plate: path(merge(topo, collection.geometries))!, slots: path(mesh(topo, collection, (a,b) => a !== b)) ?? "",
+    // 地方の地図の県境
+    borders: path(mesh(topo, collection, (a,b) => a !== b && id.startsWith("region-") && prefOf(a) !== prefOf(b))) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",
     neighbors: id === "japan" ? neighbors(collection.geometries) : [] };
 }

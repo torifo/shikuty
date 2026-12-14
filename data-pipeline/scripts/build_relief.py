@@ -9,6 +9,7 @@
   build_relief.py --synthetic --out /tmp/relief            合成の標高で作る（見た目の確かめ用。コミットしない）
 """
 import argparse
+import json
 import math
 import sys
 from io import BytesIO
@@ -135,7 +136,9 @@ def render(topo, rect, mask, args):
     elev, cell = elevation(topo, rect, mask, args)
     base = colorize(elev)
     shade = hillshade(elev, cell)
-    base *= (1 + (shade - 0.707) * 1.35)[..., None]
+    # 影は光より弱くする。急な山で真っ黒になると、上に載る境界と地名が読めない
+    light = shade - 0.707
+    base *= (1 + np.where(light < 0, light * 0.9, light * 1.35))[..., None]
     _, my, k = topo["merc"]
     meters = cell_meters(k, my-topo["view"][1]/(2*k), lib.SCALE)
     step = 100 if meters < 100 else 200 if meters < 400 else 500
@@ -168,6 +171,8 @@ def main():
         ap.error("--dem か --synthetic のどちらか 1 つ")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    index_path = out / "index.json"
+    index = json.loads(index_path.read_text()) if index_path.exists() else {}
     for map_id in args.maps.split(",") if args.maps else lib.map_ids():
         if map_id == "home":
             continue
@@ -186,6 +191,8 @@ def main():
         for old in dest.glob("*.webp"):
             if old not in files:
                 old.unlink()
+        index[map_id] = topo["merc"]
+    index_path.write_text(json.dumps(index, sort_keys=True, separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@ def main():
         if dest.exists():
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(URL.format(z=z, x=x, y=y), headers={"User-Agent": "shikuty-relief-builder"})
+        req = urllib.request.Request(URL.format(z=z, x=x, y=y), headers={"User-Agent": "relief-builder/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=30) as res:
                 dest.write_bytes(res.read())
