@@ -1,14 +1,18 @@
 import { select, zoom, zoomIdentity, dragEnable, type ZoomTransform, type D3ZoomEvent } from "d3";
 import { feature, merge } from "topojson-client";
 import type { Topology, Polygon as TopoPolygon, MultiPolygon } from "topojson-specification";
-import { contains, type Point, type Polygon } from "./rules.ts";
+import { contains, shape, type Point, type Polygon } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
 import { share, yearAtShare } from "./time-rules.ts";
+
+export interface Name { name: string; from: number | null }
 
 export interface TimeMap {
   readonly years: number[]; // 地図のある年
   readonly start: number;
   readonly end: number;
+  readonly canvas: HTMLCanvasElement; // キー操作を受ける
+  step(delta: 1 | -1): string;         // 次・前を選ぶ。全国では県を選んでコードを返す
   set(year: number, glow: boolean): void;
   magnify(factor: number): void;
   reset(): void;
@@ -16,7 +20,7 @@ export interface TimeMap {
 }
 
 type Rect = [number, number, number, number];
-interface Properties { n: string; x?: number; c?: number; p?: string }
+interface Properties { n: string; x?: number; c?: number; p?: string; d?: number; s?: number }
 type Geometry = TopoPolygon<Properties> | MultiPolygon<Properties>;
 interface MapFile extends Topology<{
   pieces: { type: "GeometryCollection"; geometries: Geometry[] };
@@ -27,15 +31,16 @@ interface MapFile extends Topology<{
 interface Arc { points: Float32Array; box: Rect; owners: number[] }
 interface Lines { arcs: Arc[] }
 interface Area { polygons: Polygon[]; boxes: Rect[]; box: Rect }
-interface Piece extends Area { properties: Properties }
+interface Piece { properties: Properties; box: Rect; shown: boolean; shape?: Area }
 interface Bundle extends Lines { at: number }
 interface Era {
   at: number;
+  topo: MapFile;
   drops: { at: number; lost: number }[];
   arcs: Arc[];
   pieces: Piece[];
-  land: Area;
-  lakes: Area;
+  land?: Area;
+  lakes?: Area;
   remaining: Lines;
   bundles: Bundle[];
   changes: Map<number, number>;
@@ -64,7 +69,11 @@ const mixed = (n: number) => Math.imul(n,2654435761) >>> 0;
 // keep は見せるピース。県だけの地図では、最後にその県になるピースだけを残す
 function decode(topo: MapFile, keep: Set<number>): Era {
   const { scale: [sx,sy], translate: [tx,ty] } = topo.transform!;
-  const arcs: Arc[] = topo.arcs.map(raw => {
+  const geometries = topo.objects.pieces.geometries;
+  const rings = (g: Geometry) => (g.type === "Polygon" ? [g.arcs] : g.arcs).flat(2);
+  const needed = new Set([...keep].flatMap(i => rings(geometries[i]).map(id => id < 0 ? ~id : id)));
+  const arcs: Arc[] = topo.arcs.map((raw,i) => {
+    if (!needed.has(i)) return { points:new Float32Array(),box:emptyBox(),owners:[] };
     let x = 0, y = 0;
     const points = new Float32Array(raw.length*2), box = emptyBox();
     raw.forEach((p,i) => {
@@ -74,65 +83,108 @@ function decode(topo: MapFile, keep: Set<number>): Era {
     });
     return { points,box,owners:[] };
   });
-  const geometries = topo.objects.pieces.geometries;
   const pieces = geometries.map((g,i): Piece => {
-    if (!keep.has(i)) return { polygons:[],boxes:[],box:emptyBox(),properties:g.properties! };
-    const polygons = g.type === "Polygon" ? [g.arcs] : g.arcs;
-    for (const polygon of polygons) for (const ring of polygon) for (const id of ring) {
-      const owners = arcs[id < 0 ? ~id : id].owners;
-      if (!owners.includes(i)) owners.push(i);
+    const box = emptyBox(), shown = keep.has(i);
+    if (shown) for (const id of rings(g)) {
+      const arc = arcs[id < 0 ? ~id : id];
+      include(box,arc.box[0],arc.box[1]); include(box,arc.box[2],arc.box[3]);
+      if (!arc.owners.includes(i)) arc.owners.push(i);
     }
-    const shape = feature(topo,g as TopoPolygon<Properties>).geometry as { type: "Polygon"; coordinates: Polygon } | { type: "MultiPolygon"; coordinates: Polygon[] };
-    return { ...area(shape.type === "Polygon" ? [shape.coordinates] : shape.coordinates), properties:g.properties! };
+    return { box,shown,properties:g.properties! };
   });
-  const land = area(merge(topo,geometries.filter((_,i) => keep.has(i))).coordinates as Polygon[]);
   return {
-    at:topo.at, drops:[], arcs,pieces, land, lakes:area(land.polygons.flatMap(rings => rings.slice(1).map(ring => [ring]))),
+    at:topo.at, topo, drops:[], arcs,pieces,
     remaining:{ arcs:[] }, bundles:[], changes:new Map()
   };
 }
 
-function connect(a: Era, b: Era) {
-  // 消える年は全国のまとまりで決める。県だけの地図でも、同じ場所は同じ年に消える
-  const members = new Map<number, number>(), shown = new Map<number, number>();
-  for (const piece of a.pieces) {
-    const x = piece.properties.x;
-    if (x === undefined) continue;
-    members.set(x,(members.get(x) ?? 0)+1);
-    if (piece.polygons.length) shown.set(x,(shown.get(x) ?? 0)+1);
+function pieceArea(era: Era, id: number): Area {
+  const piece = era.pieces[id];
+  if (!piece.shape) {
+    const g = era.topo.objects.pieces.geometries[id];
+    const shape = feature(era.topo,g as TopoPolygon<Properties>).geometry as { type: "Polygon"; coordinates: Polygon } | { type: "MultiPolygon"; coordinates: Polygon[] };
+    piece.shape = area(shape.type === "Polygon" ? [shape.coordinates] : shape.coordinates);
   }
-  const groups = [...members].filter(([,count]) => count > 1).map(([x]) => x)
-    .sort((x,y) => mixed(x)-mixed(y) || x-y);
-  const disappearing = new Map<number, Arc[]>(groups.map(x => [x,[]]));
+  return piece.shape;
+}
+
+function connect(a: Era, b: Era) {
+  const dates = a.pieces.map(piece => piece.properties.d);
+  // 県だけの地図でも、同じ場所は同じ日に消える
+  const members = new Map<number, number[]>(), days = new Map<number, number>(), undated: number[] = [];
+  a.pieces.forEach((piece,i) => {
+    const x = piece.properties.x;
+    if (x === undefined) return;
+    const group = members.get(x);
+    if (group) group.push(i); else members.set(x,[i]);
+  });
+  for (const [x,ids] of members) {
+    const votes = new Map<number, number>();
+    for (const id of ids) {
+      const d = dates[id];
+      if (d !== undefined) votes.set(d,(votes.get(d) ?? 0)+1);
+    }
+    if (!votes.size) {
+      const start = b.pieces[x].properties.s;
+      if (start !== undefined) days.set(x,start); else if (ids.length > 1) undated.push(x); else days.set(x,b.at);
+      continue;
+    }
+    let at = b.at, most = 0;
+    for (const [d,count] of votes) {
+      if (count > most || count === most && d > at) { at = d; most = count; }
+    }
+    days.set(x,at);
+  }
+  undated.sort((x,y) => mixed(x)-mixed(y) || x-y);
+  undated.forEach((x,j) => days.set(x,Math.floor(yearAtShare(a.at,b.at,(j+.5)/undated.length)*12)/12));
+  // 次の名前に変わる日は、自分が無くなった日と、次の市町村ができた日の遅いほう（淀橋町は 1932 年に無くなり、新宿区は 1947 年にできた）
+  a.pieces.forEach((piece,i) => {
+    const x = piece.properties.x;
+    a.changes.set(i,x === undefined ? b.at : Math.max(dates[i] ?? days.get(x)!,b.pieces[x].properties.s ?? 0));
+  });
+  const disappearing = new Map<number, Arc[]>();
   for (const arc of a.arcs) {
     if (arc.owners.length !== 2) continue;
-    const [left,right] = arc.owners.map(i => a.pieces[i].properties.x);
-    if (left !== undefined && left === right) disappearing.get(left)!.push(arc);
-    else a.remaining.arcs.push(arc);
-  }
-  const count = Math.min(48,groups.length);
-  for (let i = 0; i < count; i++) {
-    const from = Math.floor(i*groups.length/count), to = Math.floor((i+1)*groups.length/count);
-    const at = yearAtShare(a.at,b.at,(from+to)/2/groups.length), bundle = groups.slice(from,to);
-    for (const x of bundle) {
-      a.changes.set(x,at); // 名前と数も、線と同じ年に変える
-      a.drops.push({ at,lost:(shown.get(x) ?? 1)-1 });
+    const [left,right] = arc.owners, x = a.pieces[left].properties.x;
+    if (x === undefined || x !== a.pieces[right].properties.x) {
+      a.remaining.arcs.push(arc);
+      continue;
     }
-    a.bundles.push({ at,arcs:bundle.flatMap(x => disappearing.get(x)!) });
+    const ld = dates[left], rd = dates[right];
+    const at = ld === undefined ? rd ?? days.get(x)! : rd === undefined ? ld : Math.max(ld,rd);
+    const bundle = disappearing.get(at);
+    if (bundle) bundle.push(arc); else disappearing.set(at,[arc]);
+  }
+  a.bundles = [...disappearing].sort(([x],[y]) => x-y).map(([at,arcs]) => ({ at,arcs }));
+  // 数は、境目が消えて 1 つにつながった分だけ減らす。線と数がいつも合う
+  const parent = a.pieces.map((_,i) => i);
+  const root = (i: number): number => parent[i] === i ? i : (parent[i] = root(parent[i]));
+  for (const { at,arcs } of a.bundles) for (const { owners } of arcs) {
+    const [left,right] = owners.map(root);
+    if (left !== right) { parent[left] = right; a.drops.push({ at,lost:1 }); }
+  }
+  // 海をはさんで境目の無いものは、それぞれの日に減らす
+  for (const ids of members.values()) {
+    const rest = [...new Set(ids.filter(i => a.pieces[i].shown).map(root))].map(i => a.changes.get(i)!).sort((x,y) => x-y);
+    for (const at of rest.slice(0,-1)) a.drops.push({ at,lost:1 });
   }
 }
 
 export async function timeMap(
   host: HTMLElement, focus: string, signal: AbortSignal,
-  onPick: (pick: { names: string[]; now: number; pref: string } | null) => void
+  onPick: (pick: { names: Name[]; now: number; pref: string } | null) => void,
+  onLoad: (done: number, all: number) => void
 ): Promise<TimeMap> {
   signal.throwIfAborted();
   const urls = import.meta.glob<string>("./maps/time/*.json", { query:"?url", import:"default", eager:true });
   const paths = Object.keys(urls).sort((a,b) => Number(a.split("/").pop()!.slice(0,-5))-Number(b.split("/").pop()!.slice(0,-5)));
+  let loaded = 0;
   const files = await Promise.all(paths.map(async path => {
     const response = await fetch(urls[path],{ signal });
     if (!response.ok) throw Error("map");
-    return await response.json() as MapFile;
+    const file = await response.json() as MapFile;
+    onLoad(++loaded,paths.length);
+    return file;
   }));
   signal.throwIfAborted();
   if (!files.length) throw Error("map");
@@ -158,6 +210,8 @@ export async function timeMap(
   for (let i = 0; i < eras.length-1; i++) connect(eras[i],eras[i+1]);
   last.remaining.arcs = last.arcs.filter(arc => arc.owners.length === 2);
   const finalTopo = converted.at(-1)!, finalGeometries = finalTopo.objects.pieces.geometries;
+  const prefCodes = [...new Set(finalGeometries.map(g => g.properties!.p!))].sort();
+  const prefAreas = new Map<string, Area>();
   const around = codes && area(merge(finalTopo,finalGeometries).coordinates as Polygon[]); // 県だけの地図の、まわりの陸地
   const colors = Array.from({ length:5 }, (_,c) => {
     const geometries = finalGeometries.filter(g => g.properties!.c === c);
@@ -196,7 +250,8 @@ export async function timeMap(
     const canvas = document.createElement("canvas");
     canvas.className = "time-canvas";
     if (i === 4) {
-      canvas.setAttribute("role","img"); canvas.setAttribute("aria-label","市区町村の地図");
+      canvas.tabIndex = 0;
+      canvas.setAttribute("role","application");
     } else {
       canvas.setAttribute("aria-hidden","true"); canvas.style.pointerEvents = "none";
     }
@@ -210,8 +265,9 @@ export async function timeMap(
   let transform = zoomIdentity, initial = zoomIdentity, overview = zoomIdentity;
   let year = eras[0].at, pair = 0, gone = 0, initialized = false, mousePan = false, moving = false;
   let flashes: Flash[] = [], animation = 0;
-  let picked: { ids: number[]; names: string[]; positions: number[]; pref: string } | null = null;
+  let picked: { ids: number[]; names: Name[]; positions: number[]; pref: string } | null = null;
   let selectedEra = -1, selectedPiece = -1, reported = -1;
+  let selectedPref = "";
   let cacheScale = 0, cacheBox: Rect = emptyBox();
   let linePaths = new WeakMap<Lines, Path2D>(), areaPaths = new WeakMap<Area, Path2D>();
 
@@ -219,7 +275,10 @@ export async function timeMap(
   const center = (box: Rect): Point => [(box[0]+box[2])/2,(box[1]+box[3])/2];
   const centered = (scale: number, [x,y]: Point) => zoomIdentity.translate(width/2,height/2).scale(scale).translate(-x,-y);
   const fit = (box: Rect) => centered(.88*Math.min(width/(box[2]-box[0]),height/(box[3]-box[1])),center(box));
-  const nationalBox = (around || last.land).box;
+  const nationalBox = around?.box ?? emptyBox();
+  if (!around) for (const piece of last.pieces) {
+    include(nationalBox,piece.box[0],piece.box[1]); include(nationalBox,piece.box[2],piece.box[3]);
+  }
   const viewport = (): Rect => {
     const [x0,y0] = transform.invert([0,0]), [x1,y1] = transform.invert([width,height]);
     return [x0,y0,x1,y1];
@@ -284,19 +343,22 @@ export async function timeMap(
     ctx.strokeStyle = color; ctx.lineWidth = px/transform.k; ctx.globalAlpha = alpha;
     ctx.stroke(path); ctx.globalAlpha = 1;
   }
+  const landOf = (era: Era) => era.land ??= area(merge(era.topo,era.topo.objects.pieces.geometries.filter((_,i) => era.pieces[i].shown)).coordinates as Polygon[]);
   function drawLand(index: number, era: Era) {
-    const ctx = clear(index), path = areaPath(era.land);
+    const land = landOf(era);
+    const lakes = era.lakes ??= area(land.polygons.flatMap(rings => rings.slice(1).map(ring => [ring])));
+    const ctx = clear(index), path = areaPath(land);
     const thin = Math.max(.35,Math.min(1,transform.k/.7));
     if (around && !index) {
       ctx.fillStyle = palette.near; ctx.fill(areaPath(around),"evenodd");
       stroke(ctx,areaPath(around),palette.nearLine,thin);
     }
     if (!index) { // 2 枚目にも付けると、重なって濃くなる
-      stroke(ctx,path,palette.white,18*thin,.35);
-      stroke(ctx,path,palette.white,9*thin,.75);
+      stroke(ctx,path,palette.white,18*thin,.2);
+      stroke(ctx,path,palette.white,9*thin,.4);
     }
     // 湖の中まで白くなるので、穴は抜いて海の色を見せる
-    ctx.globalCompositeOperation = "destination-out"; ctx.fill(areaPath(era.lakes)); ctx.globalCompositeOperation = "source-over";
+    ctx.globalCompositeOperation = "destination-out"; ctx.fill(areaPath(lakes)); ctx.globalCompositeOperation = "source-over";
     ctx.save();
     ctx.clip(path,"evenodd");
     ctx.fillStyle = palette.plate; ctx.fill(path,"evenodd");
@@ -324,7 +386,8 @@ export async function timeMap(
   }
   function drawSelection() {
     const ctx = clear(4);
-    if (selectedPiece >= 0) stroke(ctx,areaPath(eras[selectedEra].pieces[selectedPiece]),palette.accent,2.5);
+    if (selectedPref) stroke(ctx,areaPath(prefAreas.get(selectedPref)!),palette.accent,2.5);
+    else if (selectedPiece >= 0) stroke(ctx,areaPath(pieceArea(eras[selectedEra],selectedPiece)),palette.accent,2.5);
   }
   function drawFlashes(now: number) {
     const ctx = clear(3), wide = 1+2.5*closeness();
@@ -357,9 +420,7 @@ export async function timeMap(
   }
   function pickEra(ids: number[]) {
     if (pair === eras.length-1) return pair;
-    const piece = eras[pair].pieces[ids[pair]];
-    const x = piece?.properties.x;
-    const change = x === undefined ? eras[pair+1].at : eras[pair].changes.get(x) ?? eras[pair+1].at;
+    const change = eras[pair].changes.get(ids[pair]) ?? eras[pair+1].at;
     return year >= change ? pair+1 : pair;
   }
   function updateSelection(force = false) {
@@ -408,24 +469,35 @@ export async function timeMap(
     initialized = true; cacheScale = 0;
     surface.call(behavior.transform,behavior.constrain()(next,extent(),behavior.translateExtent()));
   }
-  top.addEventListener("click", event => {
-    if (event.defaultPrevented) return;
-    const rect = top.getBoundingClientRect();
-    const point = transform.invert([(event.clientX-rect.left)*width/rect.width,(event.clientY-rect.top)*height/rect.height]);
-    const ids = eras.map(era => era.pieces.findIndex(piece => inside(piece.box,point) && contains(piece.polygons,point)));
+  function reveal(point: Point) {
+    if (!inside(viewport(),point)) surface.call(behavior.transform,centered(transform.k,point));
+  }
+  function pick(point: Point) {
+    selectedPref = "";
+    const ids = eras.map(era => era.pieces.findIndex((piece,i) => piece.shown && inside(piece.box,point) && contains(pieceArea(era,i).polygons,point)));
     const index = pickEra(ids);
     reported = -1;
     if (ids[index] < 0) picked = null;
     else {
-      const names: string[] = [], positions: number[] = [];
+      const names: Name[] = [], positions: number[] = [];
       eras.forEach((era,i) => {
         const name = era.pieces[ids[i]]?.properties.n ?? "";
-        if (!names.length || names.at(-1) !== name) names.push(name);
+        const prev = eras[i-1], before = prev?.pieces[ids[i-1]]?.properties;
+        // 年は、次の名前になった日が分かるときだけ出す：次の市町村ができた日が分かる、前からあった所に入った、仲間でいちばん遅く無くなった
+        const mates = before?.d === undefined || before.x === undefined ? [] : prev.pieces.filter(p => p.properties.x === before.x).map(p => p.properties);
+        const sure = era.pieces[ids[i]]?.properties.s !== undefined || mates.some(p => p.n === name) || mates.length > 0 && mates.every(p => (p.d ?? 0) <= before!.d!);
+        const from = !name ? null : !i ? Math.floor(era.at) : sure ? Math.floor(prev.changes.get(ids[i-1]) ?? era.at) : null;
+        if (!names.length || names.at(-1)!.name !== name) names.push({ name,from });
         positions.push(names.length-1);
       });
       picked = { ids,names,positions,pref:last.pieces[ids.at(-1)!]?.properties.p ?? "" };
     }
-    updateSelection(true);
+    updateSelection(true); drawSelection();
+  }
+  top.addEventListener("click", event => {
+    if (event.defaultPrevented) return;
+    const rect = top.getBoundingClientRect();
+    pick(transform.invert([(event.clientX-rect.left)*width/rect.width,(event.clientY-rect.top)*height/rect.height]));
   }, { signal });
   reduced.addEventListener("change", () => { if (reduced.matches) stopFlashes(); }, { signal });
   const observer = new ResizeObserver(resize);
@@ -442,9 +514,42 @@ export async function timeMap(
   }, { once:true });
   resize();
   void loadRelief();
+  // 先の年の陸の形を、再生が届く前に少しずつ作っておく（その場で作ると 1 コマ止まる）
+  (function prepare(i: number) {
+    if (signal.aborted || i >= eras.length) return;
+    landOf(eras[i]); setTimeout(prepare,40,i+1);
+  })(1);
 
   return {
-    years:eras.map(era => era.at), start:eras[0].at, end:last.at,
+    years:eras.map(era => era.at), start:eras[0].at, end:last.at, canvas:top,
+    step(delta) {
+      if (signal.aborted) return "";
+      if (focus === "japan") {
+        const current = prefCodes.indexOf(selectedPref);
+        const index = current < 0 ? delta === 1 ? 0 : prefCodes.length-1 : (current+delta+prefCodes.length)%prefCodes.length;
+        const code = prefCodes[index];
+        let outline = prefAreas.get(code);
+        if (!outline) {
+          outline = area(merge(finalTopo,finalGeometries.filter(g => g.properties!.p === code)).coordinates as Polygon[]);
+          prefAreas.set(code,outline);
+        }
+        picked = null; selectedEra = -1; selectedPiece = -1; reported = -1;
+        selectedPref = code;
+        if (!overlaps(outline.box,viewport())) reveal(center(outline.box));
+        drawSelection();
+        return code;
+      }
+      const era = eras[pair], ids = era.pieces.flatMap((piece,i) => piece.shown ? [i] : []);
+      if (!ids.length) return "";
+      const current = ids.indexOf(picked?.ids[pair] ?? -1);
+      // 合併してもう同じ市町村になったものは飛ばす
+      const merged = (i: number) => year >= era.changes.get(i)! ? "x"+era.pieces[i].properties.x : String(i);
+      let index = current < 0 ? delta === 1 ? 0 : ids.length-1 : (current+delta+ids.length)%ids.length;
+      if (current >= 0) for (let n = 0; n < ids.length && merged(ids[index]) === merged(ids[current]); n++) index = (index+delta+ids.length)%ids.length;
+      const point = shape(pieceArea(era,ids[index]).polygons).center;
+      reveal(point); pick(point);
+      return "";
+    },
     set(value,glow) {
       if (signal.aborted || !Number.isFinite(value)) return;
       const next = Math.max(eras[0].at,Math.min(last.at,value)), previous = year;
@@ -486,7 +591,7 @@ export async function timeMap(
     },
     reset() {
       if (signal.aborted) return;
-      picked = null; reported = -1; updateSelection(true);
+      picked = null; selectedPref = ""; reported = -1; updateSelection(true); drawSelection();
     }
   };
 }

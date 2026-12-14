@@ -113,17 +113,21 @@ function around([w,s,e,n], factor) {
 const intersects = ([w,s,e,n]) => `(this.bounds[2] > ${w} && this.bounds[0] < ${e} && this.bounds[3] > ${s} && this.bounds[1] < ${n})`;
 
 // 2024 年版から政令市の区は N03_005、市名は N03_004。それ以前は N03_003 が政令市名で N03_004 が区名
-const WARD_OF_OLD = `(!$.properties.N03_005 && (${JSON.stringify(CITIES)})[N03_003] && /区$/.test(N03_004))`;
+// 1920年の版だけ、N03_005・N03_006 は区の名前でなく「できた日」「無くなった日」
+const IS_WARD = `/区$/.test($.properties.N03_005 || '')`;
+const WARD_OF_OLD = `(!${IS_WARD} && (${JSON.stringify(CITIES)})[N03_003] && /区$/.test(N03_004))`;
 // 1960年代までの版は、無くなった市町村のコードが「県＋000」だけなので、県＋郡名＋市町村名を代わりにする
-const OWN_CODE = `(!N03_004 || /未定/.test(N03_004)) ? N03_007.slice(0, 2) + '000' : N03_007.slice(2) == '000' ? N03_007.slice(0, 2) + (N03_003 || '') + N03_004 : N03_007`;
+// 2006年の版は、東京の区の名前が N03_003 に入っている
+const NAME = `(N03_004 || (/区$/.test(N03_003 || '') ? N03_003 : ''))`;
+const OWN_CODE = `(!${NAME} || /未定/.test(N03_004)) ? N03_007.slice(0, 2) + '000' : N03_007.slice(2) == '000' ? N03_007.slice(0, 2) + (N03_003 || '') + N03_004 : N03_007`;
 async function base(files, name) {
   const path = join(ROOT, `data/interim/base-${name}.msx`);
   if (existsSync(path)) return path;
   await run(MAPSHAPER, [
     "12gb", "-i", ...files, ...(files.length > 1 ? ["combine-files"] : []), ...(encoding ? [`encoding=${encoding}`] : []),
     ...(files.length > 1 ? ["-merge-layers"] : []),
-    "-each", `code = $.properties.N03_005 ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${OWN_CODE}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : N03_004`,
-    "-dissolve", "code", "copy-fields=pref,gun,city",
+    "-each", `code = ${IS_WARD} ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${OWN_CODE}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : ${NAME}, end = /^\\d{4}-/.test($.properties.N03_006 || '') ? N03_006 : null`,
+    "-dissolve", "code", "copy-fields=pref,gun,city,end",
     "-proj", "webmercator", "-simplify", "interval=20", "visvalingam", "planar", "keep-shapes", "-clean", "rewind", "-o", path,
   ]);
   return path;

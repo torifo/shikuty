@@ -1,4 +1,4 @@
-import { timeMap, type TimeMap } from "./time-map.ts";
+import { timeMap, type TimeMap, type Name } from "./time-map.ts";
 import { advance, countAt } from "./time-rules.ts";
 import { icon } from "./icons.ts";
 import { mapName } from "./maps.ts";
@@ -24,19 +24,27 @@ export function mount(root: HTMLElement, {id,restart}: {id: string; restart: () 
   const button = panel.querySelector<HTMLButtonElement>(".time-play")!, track = panel.querySelector<HTMLElement>(".time-track")!;
 
   const nation = id === "japan";
-  function onPick(pick: { names: string[]; now: number; pref: string } | null) {
-    if (nation) { // 全国で県を押したら、同じ年のまま、その県だけの地図へ移る
-      if (!pick?.pref) return;
-      history.pushState({fromHome:true},"","#/time/pref-"+pick.pref); restart();
+  let chosen = ""; // 全国で、キーで選んでいる県
+  // 全国で県を選んだら、同じ年のまま、その県だけの地図へ移る。戻る矢印で全国に戻れるよう履歴に積む
+  const openPref = (code: string) => { history.pushState({fromHome:true},"","#/time/pref-"+code); restart(); };
+  function onPick(pick: { names: Name[]; now: number; pref: string } | null) {
+    if (nation) {
+      chosen = ""; info.hidden = true;
+      if (pick?.pref) openPref(pick.pref);
       return;
     }
     info.hidden = !pick;
     if (!pick) return;
     info.replaceChildren();
-    pick.names.forEach((name,i) => {
+    pick.names.forEach(({name,from},i) => {
       if (i) info.insertAdjacentHTML("beforeend",icon("arrow"));
       const span = document.createElement("span");
-      span.textContent = name || "海";
+      if (from !== null) { // 年を名前の真上に置き、読み上げでは年が先に来る
+        const small = document.createElement("small");
+        small.innerHTML = `${from}<span class="sr">年</span>`;
+        span.append(small);
+      }
+      span.append(name || "海");
       if (i === pick.now) span.className = "now";
       info.append(span);
     });
@@ -45,8 +53,9 @@ export function mount(root: HTMLElement, {id,restart}: {id: string; restart: () 
   let map: TimeMap, year = 0, first = 0, span = 1, playing = false, touched = false, raf = 0, frame = 0, last = 0, pending = 0, rect: DOMRect | null = null;
   let shownYear = "", shownCount = "";
   const atEnd = () => year >= map.end;
-  // 全国は総務省の数（東京の区は入らない）、県と地方は地図のピースの数
-  const total = (y: number) => nation ? countAt(y) : map.count(y), unit = nation ? "市町村" : "市区町村";
+  // 全国は 1950 年の地図より前は総務省の数、それからは地図から東京 23 区と北方領土の 6 村を除いて公式の数え方に合わせる
+  const total = (y: number) => !nation ? map.count(y) : y < 1950.75 ? countAt(y) : map.count(y)-29;
+  const unit = id === "pref-13" || id === "region-3" ? "市区町村" : "市町村";
   const amount = (gap: string) => (atEnd() || (!nation && map.years.includes(year)) ? format(total(year)) : "約"+gap+format(nation ? Math.round(total(year)/100)*100 : total(year)))+gap+unit;
   const valueText = () => Math.floor(year)+"年、"+amount("");
   function describe() {
@@ -103,7 +112,7 @@ export function mount(root: HTMLElement, {id,restart}: {id: string; restart: () 
       return `<b class="era-band" style="left:${left*100}%;width:${(right-left)*100}%"></b><span class="era-name" style="--a:${left}">${name}</span>`;
     }).join("");
     const ticks: number[] = [];
-    for (const y of [first,Math.floor(map.end),1950,1975,2000])
+    for (const y of [first,Math.floor(map.end),1950,2000,1975])
       if (y >= first && y <= Math.floor(map.end) && !ticks.some(t => Math.abs(at(t)-at(y)) < .12)) ticks.push(y);
     track.querySelector(".time-ticks")!.innerHTML = ticks.map(y => `<span style="--a:${at(y+.5)}">${y}</span>`).join("");
     track.setAttribute("aria-valuemin",String(first)); track.setAttribute("aria-valuemax",String(Math.floor(map.end)));
@@ -112,6 +121,21 @@ export function mount(root: HTMLElement, {id,restart}: {id: string; restart: () 
     panel.removeAttribute("aria-disabled"); track.removeAttribute("aria-disabled"); button.disabled = false; now.hidden = false;
     host.insertAdjacentHTML("beforeend",`<div class="zoom-tools"><button class="zoom-btn" data-k="1.6" aria-label="拡大">${icon("plus")}</button><button class="zoom-btn" data-k="0.625" aria-label="縮小">${icon("minus")}</button><button class="zoom-btn" data-k="0" aria-label="全体">${icon("fit")}</button></div>`);
     host.querySelectorAll<HTMLButtonElement>(".zoom-btn").forEach(b => b.addEventListener("click",() => map.magnify(Number(b.dataset.k)),{signal}));
+    map.canvas.setAttribute("aria-label",mapName(id)+"の地図。左右の矢印で"+(nation ? "県を選択、Enterでその県の地図へ、" : "地名を選択、")+"プラスとマイナスで拡大・縮小、0で全体表示");
+    map.canvas.addEventListener("keydown",e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const code = map.step(e.key === "ArrowRight" ? 1 : -1);
+        if (!nation || !code) return;
+        chosen = code; info.textContent = mapName("pref-"+code); info.hidden = false;
+      } else if (e.key === "Enter" && nation && chosen) {
+        e.preventDefault(); openPref(chosen);
+      } else if (["+","=","-","0"].includes(e.key)) {
+        e.preventDefault();
+        map.magnify(e.key === "0" ? 0 : e.key === "-" ? 1/1.6 : 1.6);
+      }
+    },{signal});
     map.set(year,false); // 途中の年から始めるとき、それまでの合併は光らせない
     render();
 
@@ -152,9 +176,10 @@ export function mount(root: HTMLElement, {id,restart}: {id: string; restart: () 
 
   const load = host.querySelector<HTMLElement>(".load")!;
   async function run() {
-    load.hidden = false; load.textContent = "読み込み中…";
+    load.hidden = false; load.innerHTML = `<span>読み込み中…<span aria-hidden="true"></span></span>`;
+    const count = load.querySelector("[aria-hidden]")!; // 数が変わるたびに読み上げないよう隠す
     let m: TimeMap;
-    try { m = await timeMap(stage,id,signal,onPick); }
+    try { m = await timeMap(stage,id,signal,onPick,(done,all) => { count.textContent = ` ${done} / ${all}`; }); }
     catch {
       if (signal.aborted) return;
       load.innerHTML = "読み込めませんでした<button>もう一度</button>";

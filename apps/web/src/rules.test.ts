@@ -213,15 +213,15 @@ test("全国・8地方・47都道府県のカタログ、地名、中心点、�
 });
 
 test("時代を追う：数・消える年・再生の進み方", () => {
-  assert.equal(countAt(1800),15859);
+  assert.equal(countAt(1920),12315);
   assert.equal(countAt(2026),1718);
   assert.equal(Math.round(countAt(1950.8)),10480);
   for (const value of [0.1,.5,.9]) assert.ok(Math.abs(share(1950.75,2000.75,yearAtShare(1950.75,2000.75,value))-value) < .001);
   assert.ok(share(1950.75,2000.75,1962) > .9); // 昭和の大合併のうちに、ほとんど消える
-  let year = 1950.75, seconds = 0;
+  let year = 1920, seconds = 0;
   while (year < 2026 && seconds < 60) { const next = advance(year,1/60,2026); assert.ok(next > year); year = next; seconds += 1/60; }
   assert.equal(year,2026);
-  assert.ok(seconds > 10 && seconds < 20,String(seconds));
+  assert.ok(seconds > 15 && seconds < 23,String(seconds));
 });
 
 test("時代を追う：年ごとの地図は次の年の地図へつながる", () => {
