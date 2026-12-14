@@ -1,4 +1,4 @@
-import { mapName, openMap, pieceName, yearLabel, years } from "./maps.ts";
+import { isCity, mapName, openMap, pieceName, validMap, yearLabel, years } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { configure, settings } from "./store.ts";
 import { arrange } from "./rules.ts";
@@ -21,8 +21,10 @@ export function mount(root: HTMLElement, {year,id,restart}: {year: string; id: s
       const [x0,y0,scale] = data.merc;
       view.focus(from.k,[(from.x-x0)*scale,(y0-from.y)*scale]);
     }
-    view.canvas.setAttribute("aria-label",mapName(id)+"の完成した地図。左右の矢印で地名を選択、プラスとマイナスで拡大・縮小、0で全体表示");
-    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${years().length > 1 ? `<div class="years" role="group" aria-label="年代">${years().map(y => `<button data-year="${y}" aria-pressed="${y === year}" aria-label="${yearLabel(y)}">${y}年</button>`).join("")}</div>` : ""}</div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
+    const describe = (names: boolean) => view.canvas.setAttribute("aria-label",mapName(id)+"の完成した地図。"+(names ? "左右の矢印で地名を選択、" : "")+"プラスとマイナスで拡大・縮小、0で全体表示");
+    describe(true);
+    const available = years().filter(y => validMap(y,id));
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${isCity(id) ? `<button class="boundary" aria-pressed="true">昔の境界</button>` : ""}${available.length > 1 ? `<div class="years" role="group" aria-label="年代">${available.map(y => `<button data-year="${y}" aria-pressed="${y === year}" aria-label="${yearLabel(y)}">${y}年</button>`).join("")}</div>` : ""}</div><div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
     const button = host.querySelector<HTMLButtonElement>(".kana")!, info = host.querySelector<HTMLElement>(".place-info")!;
     function update() { view.setKana(kana); button.setAttribute("aria-pressed",String(kana)); }
     button.addEventListener("click",() => { kana = !kana; configure({kana}); update(); },{signal});
@@ -32,10 +34,15 @@ export function mount(root: HTMLElement, {year,id,restart}: {year: string; id: s
       carry = { x:x0+vx/scale, y:y0-vy/scale, k:view.zoom() };
       history.replaceState(history.state,"","#/look/"+b.dataset.year+"/"+id); restart(); // 戻る操作を年の数だけ増やさない
     },{signal}));
-    let active: string | null = null;
+    let active: string | null = null, united = false;
+    const boundary = host.querySelector<HTMLButtonElement>(".boundary");
+    boundary?.addEventListener("click",() => {
+      united = !united; highlight(null); view.unite(united);
+      boundary.setAttribute("aria-pressed",String(!united)); describe(!united);
+    },{signal});
     const order = arrange(data.pieces, "easy");
     function highlight(key: string | null) {
-      if (key === active) return;
+      if (key === active || (united && key)) return;
       if (active) view.nodes.get(active)?.classList.remove("raised");
       active = key; info.hidden = !key;
       if (!key) return;
@@ -49,6 +56,7 @@ export function mount(root: HTMLElement, {year,id,restart}: {year: string; id: s
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
+        if (united) return;
         const step = e.key === "ArrowRight" ? 1 : -1;
         const index = active ? order.indexOf(active) + step : step > 0 ? 0 : order.length - 1;
         const key = order[(index + order.length) % order.length];

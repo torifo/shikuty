@@ -8,7 +8,7 @@ import { REGIONS } from "./regions.ts";
 // 年ごとのフォルダー maps/<年>/ から、年の一覧と各年のカタログ・注記を拾う
 // import.meta.glob は Vite の外（node の試験）では呼べないので、使う所で呼ぶ
 const catalogs = () => import.meta.glob<Record<string, number>>("./maps/*/catalog.json", { eager: true, import: "default" });
-const eraNotes = () => import.meta.glob<{ date?: string; note?: string }>("./maps/*/era.json", { eager: true, import: "default" });
+const eraNotes = () => import.meta.glob<{ date?: string; note?: string; cities?: Record<string,string> }>("./maps/*/era.json", { eager: true, import: "default" });
 export const years = () => Object.keys(catalogs()).map(path => path.split("/")[2]).sort();
 // 年の無いルートと、年を持たなかった頃の保存は 2026 のもの
 export const LEGACY_YEAR = "2026";
@@ -18,7 +18,7 @@ const eraNote = (year: string) => eraNotes()[`./maps/${year}/era.json`];
 export const yearLabel = (year: string) => year + "年版" + (eraNote(year)?.note ? "（" + eraNote(year)!.note + "）" : "");
 export const yearDate = (year: string) => eraNote(year)?.date ?? year + "年1月1日";
 
-interface Properties { id: string; name: string; yomi: string; c: number; of?: string; now?: string }
+interface Properties { id: string; name: string; yomi: string; c: number; of?: string; now?: string; to?: string }
 type Rect = [number, number, number, number];
 interface MapFile extends Topology<{ pieces: { type: "GeometryCollection"; geometries: (TopoPolygon<Properties> | MultiPolygon<Properties>)[] }; context: GeometryCollection }> {
   groups: { name: string; yomi: string; ids: string[] }[];
@@ -26,9 +26,12 @@ interface MapFile extends Topology<{ pieces: { type: "GeometryCollection"; geome
 }
 export const counts = (year: string): Record<string, number> => catalogs()[`./maps/${year}/catalog.json`];
 export const validMap = (year: string, id: string) => validYear(year) && Object.hasOwn(counts(year), id);
+export const isCity = (id: string) => id.startsWith("city-");
+export const cityIds = (year: string) => Object.keys(counts(year)).filter(isCity).sort();
 export const regionId = (code: string) => "region-" + (1 + REGIONS.findIndex(r => r.prefCodes.includes(code)));
 export function mapName(id: string) {
   if (id === "japan") return "全国";
+  if (isCity(id)) return Object.values(eraNotes()).map(era => era.cities?.[id.slice(5)]).find(name => name !== undefined)!;
   if (id.startsWith("pref-")) return PREFECTURES.find(p => p.code === id.slice(5))!.name;
   const name = REGIONS[Number(id.slice(7)) - 1].name;
   return name === "北海道" ? name : name + "地方";
@@ -36,11 +39,30 @@ export function mapName(id: string) {
 
 export async function loadMap(year: string, id: string, signal: AbortSignal) {
   const urls = import.meta.glob<string>("./maps/*/*.json", { query: "?url", import: "default", eager: true });
-  const res = await fetch(urls[`./maps/${year}/${id}.json`], { signal });
+  const file = isCity(id) ? "pref-" + id.slice(5,7) : id;
+  const res = await fetch(urls[`./maps/${year}/${file}.json`], { signal });
   if (!res.ok) throw Error("map");
   const topo: MapFile = await res.json();
   signal.throwIfAborted();
-  return { year, id, ...decodeMap(topo,id) };
+  return { year, id, ...decodeMap(isCity(id) ? cropCity(topo,id.slice(5),mapName(id)) : topo,id) };
+}
+
+export function cropCity(topo: MapFile, code: string, name: string): MapFile {
+  const { pieces, context } = topo.objects;
+  const geometries = pieces.geometries.filter(g => g.properties!.to === code);
+  const others = pieces.geometries.filter(g => g.properties!.to !== code).map(g => ({ ...g, properties: {} }));
+  const collection = { ...pieces, geometries };
+  const [[x,y],[right,bottom]] = geoPath().bounds(feature(topo,collection));
+  const w = right-x, h = bottom-y, s = 1000/Math.max(w,h);
+  const { scale: [sx,sy], translate: [tx,ty] } = topo.transform!;
+  const [mx,my,k] = topo.merc;
+  const { frame: _frame, ...rest } = topo;
+  return { ...rest,
+    objects: { pieces: collection, context: { ...context, geometries: [...context.geometries,...others] } },
+    transform: { scale: [sx*s,sy*s], translate: [(tx-x)*s,(ty-y)*s] },
+    view: [Math.round(w*s*10)/10,Math.round(h*s*10)/10],
+    merc: [mx+x/k,my-y/k,k*s], insets: [],
+    groups: [{ name, yomi: name, ids: geometries.map(g => g.properties!.id) }] };
 }
 
 export function decodeMap(topo: MapFile, id: string) {

@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { neighbors } from "topojson-client";
+import { geoPath } from "d3";
+import { feature, neighbors } from "topojson-client";
 import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
-import { decodeMap } from "./maps.ts";
+import { cropCity, decodeMap } from "./maps.ts";
 import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
@@ -130,6 +131,33 @@ test("ストレージへアクセスできないときも遊んで再開でき�
   save("2026","japan","normal",game); assert.deepEqual(progress("2026","japan","normal"),game);
   assert.ok(finish("2026","japan","normal",10)); assert.equal(best("2026","japan","normal"),10); assert.equal(progress("2026","japan","normal"),null);
   Reflect.deleteProperty(globalThis,"localStorage");
+});
+
+test("今の市を切り出すと、昔の市町村の位置を保ち、ほかはまわりの陸地に移る", () => {
+  const topo: Parameters<typeof cropCity>[0] = {
+    type:"Topology", view:[100,100], merc:[100,200,2], groups:[], insets:[],
+    transform:{scale:[2,2],translate:[4,8]},
+    arcs:[10,20,30].map(x=>[[x,20],[10,0],[0,10],[-10,0],[0,-10]]),
+    objects:{
+      pieces:{type:"GeometryCollection",geometries:["甲町","乙村","丙町"].map((name,i)=>({
+        type:"Polygon",arcs:[[i]],properties:{id:String(i),name,yomi:name,c:i,to:i<2?"06203":"06204"}
+      }))},
+      context:{type:"GeometryCollection",geometries:[]}
+    }
+  };
+  const original = structuredClone(topo);
+  const city = cropCity(topo,"06203","鶴岡市");
+  const { pieces, context } = city.objects;
+  assert.equal(pieces.geometries.length,2);
+  assert.deepEqual(pieces.geometries.map(g=>g.properties!.id),["0","1"]);
+  assert.equal(Math.max(...city.view),1000);
+  assert.deepEqual(geoPath().bounds(feature(city,pieces)),[[0,0],city.view]);
+  assert.equal(context.geometries.length,1);
+  assert.deepEqual(geoPath().bounds(feature(city,context)),[[1000,0],[1500,500]]);
+  const [mx,my,k] = city.merc;
+  assert.deepEqual([mx,my],[112,176]);
+  assert.deepEqual([mx+city.view[0]/k,my-city.view[1]/k],[132,166]);
+  assert.deepEqual(topo,original);
 });
 
 test("全国・8地方・47都道府県のカタログ、地名、中心点、隣接色を点検する", t => {

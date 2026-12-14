@@ -79,7 +79,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     return { label,x,y,left:x+b.x-2,top:y+b.y-2,right:x+b.x+b.width+2,bottom:y+b.y+b.height+2 };
   }
   const onScreen = (b: LabelBox) => b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= height;
-  let pulledBack = true;
+  let pulledBack = true, united = false;
   function labelLayout() {
     const s = scale();
     const names: Candidate[][] = [];
@@ -87,20 +87,24 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       const options = points.map(p => candidate(text,screen(p))).filter(onScreen);
       if (options.length) names.push(options);
     }
-    const grouped = new Set<string>();
-    if (groups.length) {
-      const fitCount = ordered.filter(p => texts.get(p.id)!.bounds.width <= p.width*s).length;
-      pulledBack = fitCount < ordered.length*(pulledBack ? .5 : .4);
-      for (const g of groups) {
-        if (!pulledBack || !g.ids.every(id => placed.has(id))) continue;
-        add(g.text,g.points);
-        for (const id of g.ids) grouped.add(id);
+    if (united) {
+      for (const g of groups) add(g.text,g.points);
+    } else {
+      const grouped = new Set<string>();
+      if (groups.length) {
+        const fitCount = ordered.filter(p => texts.get(p.id)!.bounds.width <= p.width*s).length;
+        pulledBack = fitCount < ordered.length*(pulledBack ? .5 : .4);
+        for (const g of groups) {
+          if (!pulledBack || !g.ids.every(id => placed.has(id))) continue;
+          add(g.text,g.points);
+          for (const id of g.ids) grouped.add(id);
+        }
       }
-    }
-    for (const p of ordered) {
-      if (!placed.has(p.id) || grouped.has(p.id)) continue;
-      const text = texts.get(p.id)!;
-      if (text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
+      for (const p of ordered) {
+        if (!placed.has(p.id) || grouped.has(p.id)) continue;
+        const text = texts.get(p.id)!;
+        if (text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
+      }
     }
     const visible = new Set<Label>();
     for (const {label,x,y} of chooseLabelBoxes(names)) {
@@ -227,6 +231,10 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
     showAll: () => surface.call(behavior.transform,overview), focus: centerOn, zoom: () => transform.k,
+    unite(on: boolean) {
+      united = on; canvas.classList.toggle("united",on); labelLayout();
+      for (const g of nodes.values()) g.setAttribute("aria-hidden",String(on));
+    },
     onChange(callback: () => void) { onViewChange = callback; },
     labelVisible(id: string) { return texts.get(id)?.el.style.visibility === ""; },
     reveal(point: Point) {

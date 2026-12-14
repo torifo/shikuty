@@ -1,4 +1,4 @@
-import { counts, mapName, openMap, regionId, validMap, validYear, latestYear, yearDate, yearLabel, years } from "./maps.ts";
+import { cityIds, counts, isCity, mapName, openMap, regionId, validMap, validYear, latestYear, yearDate, yearLabel, years } from "./maps.ts";
 import { mapView, type MapView } from "./map-view.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
@@ -7,37 +7,58 @@ import { formatTime, levels, type Level } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { hasRelief } from "./relief.ts";
 
-const scopes = ["japan","pref","region"];
-const scopeLabels = (year: string) => scopes.map((scope,i) => {
-  const sizes = Object.entries(counts(year)).filter(([id]) => id.split("-")[0] === scope).map(([,size]) => size);
+const scopeNames: Record<string,string> = { japan:"47都道府県", city:"今の市", pref:"市区町村", region:"地方" };
+function scopeLabel(scope: string, sizes: number[]) {
   const min = Math.min(...sizes), max = Math.max(...sizes);
-  return `<b>${["47都道府県","市区町村","地方"][i]}<i>レベル</i></b><small>${min === max ? min : min+"〜"+max}ピース</small>`;
-});
+  return `<b>${scopeNames[scope]}<i>レベル</i></b><small>${min === max ? min : min+"〜"+max}ピース</small>`;
+}
 const descriptions = { easy:"中の境界線が見える。置いた場所から方角を教えます", normal:"外側の形だけ。ピースの名前は出ます", hard:"外側の形だけ。ピースの名前も出ません" };
 function segment(name: string, legend: string, values: string[], labels: string[]) {
-  return `<fieldset><legend>${legend}</legend><div class="segment" data-group="${name}">${values.map((v,i) =>
+  return `<fieldset><legend>${legend}</legend><div class="segment" data-group="${name}" style="--columns:${values.length}">${values.map((v,i) =>
     `<label><input type="radio" name="${name}" value="${v}"><span>${labels[i]}</span></label>`).join("")}</div></fieldset>`;
 }
 export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   const controller = new AbortController(), {signal} = controller;
   const s = settings(), year = validYear(s.year) ? s.year : latestYear(), size = counts(year), allYears = years();
-  let id = validMap(year,s.map) ? s.map : "japan", level = s.level, scope = id.split("-")[0];
-  let pref = scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
+  const cities = cityIds(year), done = new Set(cities.filter(key => cleared(year,key) >= 1));
+  const maps: Record<string,string[]> = {
+    city:cities, japan:validMap(year,"japan") ? ["japan"] : [],
+    pref:PREFECTURES.map(p => "pref-"+p.code).filter(key => key in size),
+    region:REGIONS.map((_,i) => "region-"+(i+1)).filter(key => key in size)
+  };
+  const scopes = [cities.length ? "city" : "japan","pref","region"].filter(scope => maps[scope].length);
+  const cityPref = (key: string) => "pref-"+key.slice(5,7);
+  const byPref = new Map<string,string[]>();
+  for (const key of cities) {
+    const p = cityPref(key);
+    if (!byPref.has(p)) byPref.set(p,[]);
+    byPref.get(p)!.push(key);
+  }
+  function firstCity(p: string) {
+    const keys = byPref.get(p) ?? [];
+    return keys.find(key => !done.has(key)) ?? keys[0];
+  }
+  const savedMap = isCity(s.map) && !cities.length ? cityPref(s.map) : s.map;
+  let id = scopes.includes(savedMap.split("-")[0]) && validMap(year,savedMap) ? savedMap : maps[scopes[0]][0];
+  let level = s.level, scope = id.split("-")[0];
+  let pref = isCity(id) ? cityPref(id) : scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
   let region = scope === "region" ? id : regionId(pref.slice(5));
+  let city = isCity(id) ? id : firstCity(pref) ?? cities[0];
   const records = new Map(PREFECTURES.map(p => [p.code,cleared(year,"pref-"+p.code)]));
   const { prefectures, regions } = conquest(year);
   root.innerHTML = `<main class="home"><header class="brand">${icon("map")}シクティ</header>
     <h1>日本地図ジグソーパズル</h1>
-    <div class="scope-block">${segment("scope","地図のレベル",scopes,scopeLabels(year))}
+    <div class="scope-block">${segment("scope","地図のレベル",scopes,scopes.map(scope => scopeLabel(scope,maps[scope].map(key => size[key]))))}
     ${allYears.length > 1 ? `<div class="eras" role="group" aria-label="年代">${allYears.map(y => `<button class="era" data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("")}</div>`
       : `<p class="eras"><span class="era now">${yearLabel(year)}</span><span class="era">過去の年代版<small>準備中</small></span></p>`}</div><div class="home-grid">
-    <section class="atlas"><div class="home-map map-host"></div><div class="atlas-caption"><strong>制覇</strong><span>都道府県 <b>${prefectures}</b> / 47</span><span>地方 <b>${regions.filter(r => r.conquered).length}</b> / 8</span></div><select class="map-select" aria-label="遊ぶ地図"></select></section>
+    <section class="atlas"><div class="home-map map-host"></div><div class="atlas-caption"><strong>制覇</strong>${cities.length ? `<span>今の市 <b>${done.size}</b> / ${cities.length}</span>` : ""}<span>都道府県 <b>${prefectures}</b> / 47</span><span>地方 <b>${regions.filter(r => r.conquered).length}</b> / 8</span></div><select class="map-select" aria-label="遊ぶ地図"></select><select class="map-select city-select" aria-label="今の市区町村" hidden></select></section>
     <section class="settings">
     ${segment("level","難易度",levels,["簡単","普通","難しい"])}<p class="description"></p>
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
     <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li${r.conquered ? ' class="conquered"' : ""}><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span></li>`).join("")}</ul></section>
     <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief(year) ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}一部の小さな島は省いています。</footer></main>`;
   const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
+  const citySelect = root.querySelector<HTMLSelectElement>(".city-select")!;
   let view: MapView | undefined;
   function update() {
     for (const [name, values, value] of [["scope",scopes,scope],["level",levels,level]] as const) {
@@ -46,20 +67,28 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
       group.querySelector<HTMLInputElement>(`[value="${value}"]`)!.checked = true;
     }
     select.hidden = scope === "japan"; select.replaceChildren();
-    if (scope === "region") REGIONS.forEach((_,i) => { const key = "region-"+(i+1); select.add(new Option(mapName(key),key)); });
-    if (scope === "pref") for (const [i,r] of REGIONS.entries()) {
+    citySelect.hidden = scope !== "city"; citySelect.replaceChildren();
+    if (scope === "region") for (const key of maps.region) select.add(new Option(mapName(key),key));
+    if (scope === "pref" || scope === "city") for (const [i,r] of REGIONS.entries()) {
       const group = document.createElement("optgroup"); group.label = mapName("region-"+(i+1));
-      for (const code of r.prefCodes) group.append(new Option(mapName("pref-"+code),"pref-"+code));
-      select.append(group);
+      for (const code of r.prefCodes) {
+        const key = "pref-"+code;
+        if (scope === "city" ? byPref.has(key) : key in size) group.append(new Option(mapName(key),key));
+      }
+      if (group.childElementCount) select.append(group);
     }
-    select.value = id;
+    select.value = scope === "city" ? pref : id;
+    if (scope === "city") {
+      for (const key of byPref.get(pref)!) citySelect.add(new Option(`${mapName(key)}（${size[key]}）`,key));
+      citySelect.value = id;
+    }
     if (view) view.canvas.dataset.scope = scope;
     for (const [code,node] of view?.nodes ?? []) {
       node.setAttribute("class",`piece record-${records.get(code)}`);
-      node.classList.toggle("chosen", scope === "japan" || (scope === "pref" ? id === "pref-"+code : regionId(code) === id));
+      node.classList.toggle("chosen", scope === "japan" || (scope === "region" ? regionId(code) === id : pref === "pref-"+code));
       node.querySelector("title")!.textContent = scope === "region" ? mapName(regionId(code)) : mapName("pref-"+code);
     }
-    root.querySelector(".description")!.textContent = descriptions[level];
+    root.querySelector(".description")!.textContent = (scope === "city" ? "昔の市町村をはめて、今の形にします。" : "")+descriptions[level];
     const saved = progress(year, id, level), record = best(year, id, level);
     root.querySelector(".stats")!.textContent = record !== null ? "自己ベスト "+formatTime(record) : "";
     start.href = "#/play/"+year+"/"+id+"/"+level;
@@ -69,7 +98,9 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     root.querySelector<HTMLAnchorElement>(".look-link")!.href = "#/look/"+year+"/"+id;
   }
   function setMap(key: string) {
-    id = key;
+    if (!(key in size)) return;
+    id = key; scope = id.split("-")[0];
+    if (scope === "city") { city = id; pref = cityPref(id); region = regionId(pref.slice(5)); }
     if (scope === "pref") { pref = id; region = regionId(id.slice(5)); }
     if (scope === "region") { region = id; if (regionId(pref.slice(5)) !== region) pref = "pref-"+REGIONS[Number(id.slice(7))-1].prefCodes[0]; }
     configure({map:id,level}); update();
@@ -80,11 +111,15 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   }, {signal}));
   root.addEventListener("change", e => {
     const el = e.target;
-    if (el === select) setMap(select.value);
+    if (el === select) setMap(scope === "city" ? firstCity(select.value) : select.value);
+    if (el === citySelect) setMap(citySelect.value);
     if (!(el instanceof HTMLInputElement)) return;
-    if (el.name === "level") level = el.value as Level;
-    else scope = el.value;
-    setMap(scope === "pref" ? pref : scope === "region" ? region : "japan");
+    if (el.name === "level") { level = el.value as Level; setMap(id); return; }
+    if (el.value === "city") setMap(cityPref(city) === pref ? city : firstCity(pref) ?? cities[0]);
+    else {
+      const key = el.value === "pref" ? pref : el.value === "region" ? region : "japan";
+      setMap(key in size ? key : maps[el.value][0]);
+    }
   }, {signal});
   root.querySelector(".reset")!.addEventListener("click", () => { save(year,id,level,null); start.click(); }, {signal});
   const host = root.querySelector<HTMLElement>(".home-map")!;
@@ -92,7 +127,11 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     view = mapView(host,data,"home",signal);
     view.canvas.addEventListener("click", e => {
       const code = (e.target as Element).closest(".piece")?.getAttribute("data-id");
-      if (code && scope !== "japan") setMap(scope === "pref" ? "pref-"+code : regionId(code));
+      if (!code || scope === "japan") return;
+      if (scope === "city") {
+        const key = firstCity("pref-"+code);
+        if (key && pref !== "pref-"+code) setMap(key);
+      } else setMap(scope === "pref" ? "pref-"+code : regionId(code));
     }, {signal});
     update();
   });

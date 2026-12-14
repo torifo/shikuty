@@ -1,4 +1,4 @@
-import { loadMap, mapName, openMap, pieceName, type MapData, type Piece } from "./maps.ts";
+import { cityIds, isCity, loadMap, mapName, openMap, pieceName, type MapData, type Piece } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
 import { arrange, contains, direction, formatTime, milliseconds, placement, type Level, type Point } from "./rules.ts";
@@ -221,7 +221,27 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       const sheet = board.querySelector<HTMLElement>(".result")!;
       sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p><p class="${improved ? "best-badge" : "stats"}">${improved ? "自己ベスト更新" : "自己ベスト "+formatTime(best(year,id,level)!)}</p>`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
-      if (id === "japan") {
+      if (isCity(id)) {
+        sheet.querySelector("h2")!.insertAdjacentHTML("afterend",`<p class="result-origin">${year}年の ${pieces.size} 市町村</p>`);
+        const boundary = document.createElement("button");
+        boundary.className = "boundary"; boundary.textContent = "昔の境界"; boundary.setAttribute("aria-pressed","true");
+        kanaButton.after(boundary);
+        let united = false;
+        function unite(on: boolean) {
+          united = on; view.unite(on); boundary.setAttribute("aria-pressed",String(!on));
+        }
+        const timer = window.setTimeout(()=>unite(true),700);
+        signal.addEventListener("abort",()=>clearTimeout(timer),{once:true});
+        boundary.addEventListener("click",()=> { clearTimeout(timer); unite(!united); },{signal});
+        const cities = cityIds(year), index = cities.indexOf(id);
+        const rest = [...cities.slice(index+1),...cities.slice(0,index)].filter(key => !cleared(year,key));
+        const next = rest.find(key => key.startsWith(id.slice(0,7))) ?? rest[0];
+        if (next) {
+          link.innerHTML = `<small>次の市</small>${mapName(next)}`; link.href = "#/play/"+year+"/"+next+"/"+level;
+        } else {
+          link.remove();
+        }
+      } else if (id === "japan") {
         link.textContent = "都道府県"; link.href = "#/";
         link.addEventListener("click",()=>configure({map:"pref-01"}),{signal});
       } else if (id.startsWith("region-")) {

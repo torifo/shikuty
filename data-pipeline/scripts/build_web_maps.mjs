@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 使い方: node scripts/build_web_maps.mjs <N03.geojson|.shp ...> <年> [--now=<今の N03.geojson>] [--date=2000年10月1日] [--note=見本]
 //   → apps/web/src/maps/<年>/*.json。県ごとのファイルしか無い年は 47 本を並べて渡す（shp の文字コードは --encoding=shiftjis）。
-//   --now を付けると、昔の自治体が今のどの市区町村に入るかを各ピースの now に入れる。--date・--note は era.json（画面の注記）になる。
+//   --now を付けると、今の市区町村のコードを to、名前が違えば今の名前を now に入れる。今の市の一覧と --date・--note は era.json に入れる。
 // Web メルカトルから、本土側（frame が無ければ全体）の長辺を 1000 とする画面座標に直す。merc で元に戻せる。
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -22,6 +22,7 @@ const positional = args.filter((a) => !a.startsWith("--"));
 const year = positional.at(-1), srcs = positional.slice(0, -1);
 if (!srcs.length || !/^\d{4}$/.test(year ?? "")) throw new Error("使い方: build_web_maps.mjs <N03.geojson ...> <年> [--now=<今の N03>]");
 const NOW_SRC = opt("now");
+const MAX_PIECES = 320;
 const encoding = opt("encoding");
 const OUT = join(ROOT, "../apps/web/src/maps", year);
 const YOMI = JSON.parse(readFileSync(join(ROOT, "data/ref/municipality_yomi.json"), "utf8"));
@@ -215,7 +216,10 @@ async function build(file, basePath, extents) {
     f.pref = p.pref;
     f.gun = p.gun;
     f.properties = { id, name, yomi: yomi ?? name };
-    if (n && n.ncity !== name && !file.byPref) f.properties.now = n.ncity;
+    if (n && !file.byPref) {
+      f.properties.to = n.ncode;
+      if (n.ncity !== name) f.properties.now = n.ncity;
+    }
   }
   // 同じ名前の町村があるときだけ、県名（同じ県の中なら郡名）を添える
   for (const f of pieces) {
@@ -223,6 +227,10 @@ async function build(file, basePath, extents) {
     if (same.length > 1) f.properties.of = same.some((g) => g !== f && g.pref === f.pref) ? f.gun : f.pref;
   }
   pieces.sort((a, b) => a.properties.id.localeCompare(b.properties.id));
+  const codes = pieces.map(f => f.properties.id);
+  // 出さない地方も過不足の検査には含める
+  if (file.id.startsWith("region-") && pieces.length > MAX_PIECES)
+    return { id: file.id, n: pieces.length, codes, kb: 0 };
   for (const f of context) f.properties = {};
 
   const fc = (features) => ({ type: "FeatureCollection", features });
@@ -258,7 +266,7 @@ async function build(file, basePath, extents) {
   topo.merc = [all[0], all[3], k];
   const json = JSON.stringify(topo);
   writeFileSync(join(OUT, `${file.id}.json`), json);
-  return { id: file.id, n: pieces.length, codes: pieces.map((f) => f.properties.id), kb: Math.round(Buffer.byteLength(json) / 1024) };
+  return { id: file.id, n: pieces.length, codes, kb: Math.round(Buffer.byteLength(json) / 1024) };
 }
 
 mkdirSync(TMP, { recursive: true });
@@ -289,9 +297,27 @@ for (const kind of ["pref-", "region-"]) {
   if (got !== want) throw new Error(`${kind}: ピースの過不足がある`);
 }
 done.sort((a, b) => a.id.localeCompare(b.id));
-writeFileSync(join(OUT, "catalog.json"), JSON.stringify(Object.fromEntries(done.filter(d => d.id !== "home").map((d) => [d.id, d.n]))));
+const catalog = Object.fromEntries(done.filter(d => d.id !== "home" && d.n <= MAX_PIECES).map(d => [d.id, d.n]));
+const cities = {};
+if (NOW_SRC) {
+  for (const d of done.filter(d => d.id.startsWith("pref-"))) {
+    const pref = d.id.slice(5), counts = {}, names = {};
+    for (const code of d.codes) {
+      const n = NOW.get(code);
+      if (!n || !n.ncode.startsWith(pref)) continue;
+      counts[n.ncode] = (counts[n.ncode] ?? 0) + 1;
+      names[n.ncode] = n.ncity;
+    }
+    for (const to of Object.keys(counts).sort()) {
+      if (counts[to] < 2) continue;
+      catalog[`city-${to}`] = counts[to];
+      cities[to] = names[to];
+    }
+  }
+}
+writeFileSync(join(OUT, "catalog.json"), JSON.stringify(catalog));
 for (const d of done) console.log(`${d.id}\t${d.n} ピース\t${d.kb} KB`);
 if (NOW_SRC) console.log(`今の市区町村に入らなかった（海の上など）: ${extents.filter((e) => !e.code.endsWith("000") && !NOW.has(e.code)).length} 件`);
 if (noYomi.size) console.log(`よみがなが無い自治体 ${noYomi.size} 件（画面では漢字のまま）:\n` + [...noYomi].map(([id, name]) => `${id} ${name}`).join("\n"));
-if (opt("date") || opt("note")) writeFileSync(join(OUT, "era.json"), JSON.stringify({ date: opt("date"), note: opt("note") }));
+if (NOW_SRC || opt("date") || opt("note")) writeFileSync(join(OUT, "era.json"), JSON.stringify({ date: opt("date"), note: opt("note"), cities: NOW_SRC ? cities : undefined }));
 rmSync(TMP, { recursive: true });
