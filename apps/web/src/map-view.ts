@@ -2,6 +2,7 @@ import { select, zoom, zoomIdentity, type ZoomTransform, type D3ZoomEvent, dragE
 import { icon } from "./icons.ts";
 import { pieceName, prefNote, type MapData, type Piece } from "./maps.ts";
 import { showRelief } from "./relief.ts";
+import { showRoads } from "./roads.ts";
 import { chooseLabelBoxes, milliseconds, type LabelBox, type Level, type Point } from "./rules.ts";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attrs: Record<string, string | number> = {}) {
@@ -18,10 +19,11 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   for (const { box: [x,y,width,height] } of data.insets) svg("rect", world, { x,y,width,height, class: "inset" });
   for (const cls of ["shadow wide","shadow middle","shadow narrow","plate"]) svg("path", world, { class: cls, d: data.plate });
   // 地形は 1 枚だけ敷き、まだ置いていない所に紙の色のふたをする（ピースごとに絵を貼ると拡大縮小が重い）
-  const ground = svg("g", world, { "clip-path": "url(#land)" }), covers = svg("g", world, { class: "covers", "clip-path": "url(#land)" }), coverOf = new Map<string, SVGPathElement>();
+  const ground = svg("g", world, { "clip-path": "url(#land)" }), roads = svg("g", world, { class: "roads"+(data.id.startsWith("region-") ? " many" : ""), "clip-path": "url(#land)" }), covers = svg("g", world, { class: "covers", "clip-path": "url(#land)" }), coverOf = new Map<string, SVGPathElement>();
   if (mode !== "home") {
     svg("path", svg("clipPath", canvas, { id: "land" }), { d: data.plate });
     showRelief(data, ground, signal);
+    if (level !== "hard") void showRoads(data, roads, signal); // HARD は、道も手がかりになるので完成してから出す
   }
   // 遊んでいる間は、置いたピースの範囲が湖の上でも分かるようピースの下に、ほかは 1 つの水面に見えるよう上に描く
   const lake = svg("path", world, { class: "lake", d: data.lakes });
@@ -268,7 +270,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); labelLayout(); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
-    showAll() { borders.style.display = ""; world.append(lake); surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
+    showAll() { if (level === "hard") void showRoads(data, roads, signal); borders.style.display = ""; world.append(lake); surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
     unite(on: boolean) {
       united = on; canvas.classList.toggle("united",on); labelLayout();
       for (const g of nodes.values()) g.setAttribute("aria-hidden",String(on));

@@ -1,6 +1,6 @@
 :root {
   --k:1; --paper:#f7f3e8; --card:#fffdf8; --ink:#1f3330; --sub:#50655f; --line:#d6ceb8;
-  --main:#17686b; --accent:#d8604a; --accent-ink:#a53a28; --sea-1:#8ac4c4; --sea-2:#cbe3df; --lake:#abd4d2; --near:#f1eada;
+  --main:#17686b; --accent:#d8604a; --accent-ink:#a53a28; --sea-1:#8ac4c4; --sea-2:#cbe3df; --lake:#abd4d2; --road:#fbf3dc; --road-edge:#4a3524; --near:#f1eada;
   --near-line:#cbc0a2; --plate:#ece3cc; --slot:#b3a47c; --edge:#33544c; --ok:#2f7d4f;
   --c0:#a9cba0; --c1:#e8cd8c; --c2:#e0ab94; --c3:#c0ce8a; --c4:#c6bad4;
   --r:8px; --round:50%; --head:"Shippori Mincho",serif; --body:"Zen Kaku Gothic New",sans-serif;
@@ -120,6 +120,12 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .narrow { stroke-width:calc(3px * var(--k)); stroke-opacity:.22; filter:drop-shadow(0 1px 1px var(--edge)) drop-shadow(0 2px 2px var(--edge)) }
 .plate { fill:var(--plate) }
 .lake { fill:var(--lake); fill-rule:evenodd; stroke:var(--edge); stroke-opacity:.55; stroke-width:calc(.7px * var(--k)); pointer-events:none }
+.road,.road-edge { fill:none }
+.road-edge { stroke:var(--road-edge); stroke-opacity:.45; stroke-width:calc(2.8px * var(--k)) }
+.road { stroke:var(--road); stroke-width:calc(1.45px * var(--k)) }
+/* 地方の地図は都市で線が混むので、境目より目立たないよう薄くする */
+.many .road { stroke-opacity:.7 }
+.many .road-edge { stroke-opacity:.3 }
 .coast { fill:none; stroke:var(--edge); stroke-width:calc(1.2px * var(--k)) }
 /* となりのふたとの隙間から地形がのぞかないよう、ふたは同じ色の線で少し広げる */
 .covers { fill:var(--plate); stroke:var(--plate); stroke-width:1.5px; pointer-events:none }
