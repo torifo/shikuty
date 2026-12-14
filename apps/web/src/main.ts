@@ -7,7 +7,7 @@ import { LEGACY_YEAR, latestYear, lookable, mapName, validMap, yearLabel } from 
 import { levels, type Level } from "./rules.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
-let cleanup: (() => void) | undefined, version = 0;
+let cleanup: (() => void) | undefined, version = 0, shown = "";
 function route() {
   // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>。年の無い形は 2026 として開く
   const match = /^#\/(play|look)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
@@ -19,6 +19,8 @@ function route() {
   const kind = valid ? match[1] : past ? "time" : "home", id = valid ? match[3] : past ? ages[1] ?? "japan" : "japan";
   const level = valid ? match[4] as Level : "easy";
   const current = ++version;
+  const era = location.hash === shown && document.activeElement?.closest("[data-year]"); // ホームで年を替えただけなら、押した年のボタンに戻す
+  shown = location.hash;
   cleanup?.(); cleanup = undefined;
   function render() {
     if (current !== version) return;
@@ -27,8 +29,8 @@ function route() {
     document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
     cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "time" ? time.mount(root,{id,restart:route}) : home.mount(root,{restart:route});
     if (current > 1) {
-      const heading = root.querySelector("h1")!;
-      heading.tabIndex = -1; heading.focus({preventScroll:true});
+      const heading = root.querySelector("h1")!, same = era ? root.querySelector<HTMLElement>('[data-year][aria-pressed="true"]') : null;
+      heading.tabIndex = -1; (same ?? heading).focus({preventScroll:true});
     }
     window.scrollTo(0,0);
   }

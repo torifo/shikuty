@@ -73,6 +73,11 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     if (selected && buttons.get(selected)?.hidden) choose(null);
     else sync();
   }
+  // 絞り込みで 1 つも見えないのにピースが残っているときは、絞り込みをやめる
+  function widen() {
+    if (visible().length || away.size >= pieces.length) return;
+    pref = query = ""; if (search) search.value = ""; if (select) select.value = ""; filter();
+  }
   function focus() {
     const b = buttons.get(active);
     b?.focus({preventScroll:true}); b?.scrollIntoView({block:"nearest", inline:"nearest"});
@@ -126,7 +131,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   const removalDuration = milliseconds(getComputedStyle(host).getPropertyValue("--card-exit"));
   signal.addEventListener("abort", () => leaving.forEach(clearTimeout), {once:true});
   filter();
-  return { choose, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first: () => visible()[0], focus,
+  return { choose, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first(all = false) { if (all) widen(); return visible()[0]; }, focus,
     give(id: string) {
       const b = buttons.get(id)!; clearTimeout(leaving.get(id)); leaving.delete(id);
       b.classList.remove("leaving"); b.disabled = false; filter();
@@ -136,9 +141,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
       const b = buttons.get(id)!; b.disabled = true; b.classList.add("leaving");
       const remaining = new Set(visible());
       const next = advance ? pieces.slice(pieces.findIndex(p => p.id === id)+1).find(p => remaining.has(p.id)) : undefined;
-      if (!remaining.size && away.size < pieces.length) {
-        pref = query = ""; if (search) search.value = ""; if (select) select.value = ""; filter();
-      }
+      if (!remaining.size) widen();
       choose(advance ? next?.id ?? visible()[0] ?? null : null);
       if (active) buttons.get(active)?.scrollIntoView({block:"nearest",inline:"nearest"});
       leaving.set(id,window.setTimeout(() => { leaving.delete(id); b.classList.remove("leaving"); b.hidden = true; },removalDuration));

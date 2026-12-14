@@ -26,6 +26,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     const time = clock(root.querySelector(".clock")!,state.seconds,signal);
     let {kana,introduced} = settings(), tutorial = !introduced && !away.size;
     const messageDuration = milliseconds(getComputedStyle(host).getPropertyValue("--message-duration"));
+    let touched = away.size > 0; // 何も置いていないうちは保存しない（別のタブで進めた分を消さない）
     let done = false, selected: string | null = null, messageTimer = 0;
     const tries = new Map<string,number>();
     host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
@@ -98,14 +99,14 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     function updateKana() { view.setKana(kana); cards.setKana(kana); kanaButton.setAttribute("aria-pressed",String(kana)); }
     count(); updateKana();
     persist = () => {
-      if (done) return;
+      if (done || !touched) return;
       state.seconds = time.seconds(); state.placed = [...placed]; save(year,id,level,state);
     };
     function message(text: string) {
       clearTimeout(messageTimer); toast.textContent = text; toast.hidden = false;
       messageTimer = window.setTimeout(() => { toast.hidden = true; toast.textContent = ""; },messageDuration);
     }
-    function hint(manual: boolean, key = selected ?? cards.first() ?? Object.keys(loose)[0]) {
+    function hint(manual: boolean, key = selected ?? cards.first() ?? Object.keys(loose)[0] ?? cards.first(true)) {
       if (!key || done) return;
       if (key in loose) view.hint(pieces.get(key)!);
       else {
@@ -127,7 +128,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       delete loose[key]; view.dropLoose(key); away.delete(key); cards.give(key);
       if (selected === key) selectLoose(null);
     }
-    function loosened() { tidyButton.hidden = !Object.keys(loose).length; persist(); }
+    function loosened() { touched = true; tidyButton.hidden = !Object.keys(loose).length; persist(); }
     function attempt(p: Piece, point: Point, mode: "tap" | "drag", onMap = true) {
       if (done || placed.has(p.id)) return;
       const at = view.local(point), target = view.screen(p.center), wasLoose = p.id in loose;
@@ -146,7 +147,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         }
         loosened(); return;
       }
-      view.clearHint(); if (tutorial) configure({introduced:true});
+      view.clearHint(); if (!introduced) configure({introduced:introduced = true});
       tutorial = false; intro.hidden = true; toast.hidden = true;
       if (wasLoose) { delete loose[p.id]; view.dropLoose(p.id); if (selected === p.id) selectLoose(null); }
       else away.add(p.id);

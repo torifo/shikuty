@@ -129,7 +129,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .coast { fill:none; stroke:var(--edge); stroke-width:calc(1.2px * var(--k)) }
 /* となりのふたとの隙間から地形がのぞかないよう、ふたは同じ色の線で少し広げる */
 .covers { fill:var(--plate); stroke:var(--plate); stroke-width:1.5px; pointer-events:none }
-:root:not([data-relief]) .covers { display:none }
+/* 地形が無い間はふたも無いので、置く前の所に国道が見えないよう一緒に隠す */
+:root:not([data-relief]) :is(.covers,.roads) { display:none }
 .slots { stroke:var(--slot); stroke-width:calc(1px * var(--k)) }
 .borders { fill:none; stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(2.2px * var(--k)); pointer-events:none }
 .c0 { --fill:var(--c0) } .c1 { --fill:var(--c1) } .c2 { --fill:var(--c2) } .c3 { --fill:var(--c3) } .c4 { --fill:var(--c4) }
@@ -190,14 +191,16 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .of { text-wrap:balance; font-size:12px; color:var(--sub); font-weight:500; overflow-wrap:anywhere }
 .empty { padding:8px 16px; font-size:14px }
 .cards:not(:has(.piece-card:not([hidden]):not(:disabled))) { display:none }
-.zoom-tools,.map-tools { position:absolute; bottom:10px; display:flex; gap:5px }
+/* --low は、下の端まで地図になる画面の、画面の下の余白 */
+.look { --low:env(safe-area-inset-bottom) }
+.zoom-tools,.map-tools { position:absolute; bottom:max(10px,var(--low,0px)); display:flex; gap:5px }
 .zoom-tools { right:max(10px,env(safe-area-inset-right)) }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .zoom-btn { width:46px; padding:0 }
 /* 狭い画面では右下のズームボタンとぶつからないよう、片付けるを上の段へ回す */
 .map-tools { left:10px; flex-wrap:wrap-reverse; max-width:calc(100% - 170px) }
 /* スマホでは「かな」と拡大の間、PC では真ん中 */
-.time-link { position:absolute; z-index:1; left:66px; bottom:10px; padding:0 12px; white-space:nowrap }
+.time-link { position:absolute; z-index:1; left:66px; bottom:max(10px,var(--low,0px)); padding:0 12px; white-space:nowrap }
 .map-tools button,.zoom-btn,.time-link,.place-info,.toast,.tutorial { box-shadow:var(--small-shadow) }
 .map-tools button { padding:0 10px; font-size:14px }
 .map-tools .years { display:flex; flex:none; gap:inherit; white-space:nowrap }
@@ -234,7 +237,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 @keyframes leave { to { transform:scale(.7); opacity:0 } }
 .finished { grid-template-rows:minmax(0,1fr) auto }
 .result { background:var(--card); position:relative; padding:16px clamp(16px,4vw,30px) max(14px,env(safe-area-inset-bottom)); box-shadow:var(--lift); max-height:44dvh; overflow:auto }
-.result h2 { font-size:22px; padding-right:34px }
+.result h2 { font-size:22px; padding-right:34px; word-break:keep-all; overflow-wrap:anywhere }
 .result p { font-size:14px; color:var(--sub) }
 .result .result-time { font-size:24px; color:var(--ink) }
 .result .best-badge { display:inline-block; padding:3px 10px; border-radius:var(--r); background:var(--coral-paper); color:var(--accent-ink); font-size:13px }
@@ -270,7 +273,9 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .cards { width:100%; height:auto; padding:14px 10px; display:grid; grid-template-columns:repeat(3,88px); justify-content:space-evenly; align-items:stretch; gap:9px 4px }
   .piece-card { height:auto; min-height:110px; touch-action:pan-y }
   .board.finished { grid-template-columns:minmax(0,1fr) }
-  .result { position:absolute; right:0; bottom:0; border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:280px; max-height:calc(100% - 28px) }
+  .play { --low:env(safe-area-inset-bottom) }
+  .board:has(.result) .zoom-tools { visibility:hidden } /* 結果の枠の下からのぞくので、閉じるまで隠す */
+  .result { position:absolute; right:env(safe-area-inset-right); bottom:env(safe-area-inset-bottom); border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:280px; max-height:calc(100% - 28px) }
 }
 @media(max-width:767px) and (orientation:landscape) and (max-height:500px) {
   .board,.board.region:not(.finished) { grid-template-columns:minmax(0,1fr) calc(212px + env(safe-area-inset-right)) }
