@@ -12,7 +12,7 @@ function scopeLabel(scope: string, sizes: number[]) {
   const min = Math.min(...sizes), max = Math.max(...sizes);
   return `<b>${scopeNames[scope]}<i>レベル</i></b><small>${min === max ? min : min+"〜"+max}ピース</small>`;
 }
-const descriptions = { easy:"中の境界線が見える。置いた場所から方角を教えます", normal:"外側の形だけ。ピースの名前は出ます", hard:"外側の形だけ。ピースの名前も出ません" };
+const descriptions = { easy:"中の境界線が見える。置いた場所から方角を教えます", normal:"外側の形だけ。ピースに名前が出ます", hard:"外側の形だけ。ピースの名前も出ません" };
 function segment(name: string, legend: string, values: string[], labels: string[]) {
   return `<fieldset><legend>${legend}</legend><div class="segment" data-group="${name}" style="--columns:${values.length}">${values.map((v,i) =>
     `<label><input type="radio" name="${name}" value="${v}"><span>${labels[i]}</span></label>`).join("")}</div></fieldset>`;

@@ -37,7 +37,7 @@ export function showRelief(data: MapData, ground: SVGGElement, signal: AbortSign
     // 昔の陸で今は海の所が透けないよう、平地の色を敷く
     const rect = (fill: string) => `<rect width="${w}" height="${h}" fill="${fill}"`;
     // 地図には ground を 1 枚敷く。トレイ・置きっぱなし・ゴーストは、ピースの色をうっすら重ねた 5 枚の pattern で塗る
-    defs.innerHTML = `<defs><g id="${name}-ground">${rect("#8fa97c")}/>${images.join("")}</g></defs>`
+    defs.innerHTML = `<defs><g id="${name}-ground">${rect("#8fa97c")}/>${images.join("")}<path class="lake" d="${data.lakes}"/></g></defs>`
       + [0,1,2,3,4].map(i => `<pattern id="${name}-${i}" patternUnits="userSpaceOnUse" width="${w}" height="${h}"><use href="#${name}-ground"/>${rect(`var(--c${i})`)} opacity=".2"/></pattern>`).join("");
     ground.innerHTML = `<use href="#${name}-ground"/>`;
     document.body.append(defs);

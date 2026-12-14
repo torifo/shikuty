@@ -1,6 +1,7 @@
 import { select, zoom, zoomIdentity, dragEnable, type ZoomTransform, type D3ZoomEvent } from "d3";
 import { feature, merge } from "topojson-client";
 import type { Topology, Polygon as TopoPolygon, MultiPolygon } from "topojson-specification";
+import { lakePath } from "./lakes.ts";
 import { contains, shape, type Point, type Polygon } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
 import { share, yearAtShare } from "./time-rules.ts";
@@ -206,6 +207,8 @@ export async function timeMap(
     const { scale:[sx,sy], translate:[tx,ty] } = topo.transform!;
     return { ...topo, transform:{ scale:[sx*k,-sy*k] as Point, translate:[(tx-mx)*k,(my-ty)*k] as Point } };
   });
+  const lakes = (await Promise.all(["1920","2026"].map(year => lakePath(year,[mx,my,k],[1000,1000])))).map(d => new Path2D(d));
+  signal.throwIfAborted();
   const eras = converted.map((topo,i) => decode(topo,keeps[i])), last = eras.at(-1)!;
   for (let i = 0; i < eras.length-1; i++) connect(eras[i],eras[i+1]);
   last.remaining.arcs = last.arcs.filter(arc => arc.owners.length === 2);
@@ -245,7 +248,7 @@ export async function timeMap(
 
   const style = getComputedStyle(document.documentElement);
   const css = (name: string) => style.getPropertyValue("--"+name).trim();
-  const palette = { near:css("near"), nearLine:css("near-line"), plate:css("plate"), edge:css("edge"), white:css("white"), accent:css("accent"), colors:colors.map((_,i) => css("c"+i)) };
+  const palette = { near:css("near"), nearLine:css("near-line"), lake:css("lake"), plate:css("plate"), edge:css("edge"), white:css("white"), accent:css("accent"), colors:colors.map((_,i) => css("c"+i)) };
   const canvases = Array.from({ length:5 }, (_,i) => {
     const canvas = document.createElement("canvas");
     canvas.className = "time-canvas";
@@ -344,6 +347,12 @@ export async function timeMap(
     ctx.stroke(path); ctx.globalAlpha = 1;
   }
   const landOf = (era: Era) => era.land ??= area(merge(era.topo,era.topo.objects.pieces.geometries.filter((_,i) => era.pieces[i].shown)).coordinates as Polygon[]);
+  // ダム湖は、最後の年の地図にだけ描く
+  function drawLakes(ctx: CanvasRenderingContext2D, era: Era) {
+    const path = lakes[era === last ? 1 : 0];
+    ctx.fillStyle = palette.lake; ctx.fill(path,"evenodd");
+    stroke(ctx,path,palette.edge,.6*Math.max(.35,Math.min(1,transform.k/.7)),.5);
+  }
   function drawLand(index: number, era: Era) {
     const land = landOf(era);
     const lakes = era.lakes ??= area(land.polygons.flatMap(rings => rings.slice(1).map(ring => [ring])));
@@ -352,6 +361,7 @@ export async function timeMap(
     if (around && !index) {
       ctx.fillStyle = palette.near; ctx.fill(areaPath(around),"evenodd");
       stroke(ctx,areaPath(around),palette.nearLine,thin);
+      drawLakes(ctx,era);
     }
     if (!index) { // 2 枚目にも付けると、重なって濃くなる
       stroke(ctx,path,palette.white,18*thin,.2);
@@ -372,6 +382,7 @@ export async function timeMap(
       ctx.fillStyle = palette.colors[i]; ctx.fill(areaPath(shape),"evenodd");
     });
     ctx.globalAlpha = 1;
+    drawLakes(ctx,era);
     stroke(ctx,linesPath(borders),palette.edge,1.8*thin,.85);
     ctx.restore();
     stroke(ctx,path,palette.edge,.9*thin,.85);

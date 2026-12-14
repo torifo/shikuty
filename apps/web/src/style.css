@@ -1,6 +1,6 @@
 :root {
   --k:1; --paper:#f7f3e8; --card:#fffdf8; --ink:#1f3330; --sub:#50655f; --line:#d6ceb8;
-  --main:#17686b; --accent:#d8604a; --accent-ink:#a53a28; --sea-1:#8ac4c4; --sea-2:#cbe3df; --near:#f1eada;
+  --main:#17686b; --accent:#d8604a; --accent-ink:#a53a28; --sea-1:#8ac4c4; --sea-2:#cbe3df; --lake:#abd4d2; --near:#f1eada;
   --near-line:#cbc0a2; --plate:#ece3cc; --slot:#b3a47c; --edge:#33544c; --ok:#2f7d4f;
   --c0:#a9cba0; --c1:#e8cd8c; --c2:#e0ab94; --c3:#c0ce8a; --c4:#c6bad4;
   --r:8px; --round:50%; --head:"Shippori Mincho",serif; --body:"Zen Kaku Gothic New",sans-serif;
@@ -119,6 +119,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .middle { stroke-width:calc(9px * var(--k)); stroke-opacity:.75 }
 .narrow { stroke-width:calc(3px * var(--k)); stroke-opacity:.22; filter:drop-shadow(0 1px 1px var(--edge)) drop-shadow(0 2px 2px var(--edge)) }
 .plate { fill:var(--plate) }
+.lake { fill:var(--lake); fill-rule:evenodd; stroke:var(--edge); stroke-opacity:.55; stroke-width:calc(.7px * var(--k)); pointer-events:none }
 .coast { fill:none; stroke:var(--edge); stroke-width:calc(1.2px * var(--k)) }
 /* となりのふたとの隙間から地形がのぞかないよう、ふたは同じ色の線で少し広げる */
 .covers { fill:var(--plate); stroke:var(--plate); stroke-width:1.5px; pointer-events:none }
@@ -146,7 +147,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 [data-relief] .map-svg.united .piece-fill { fill-opacity:0; stroke-opacity:0; transition:fill-opacity 900ms var(--steady),stroke-opacity 900ms var(--steady) }
 .map-svg.united .slots { stroke:var(--clear); transition:stroke 900ms var(--steady) }
 .labels,.hint-layer,.loose-shadow { pointer-events:none }
-.labels text { fill:var(--ink); stroke:var(--white); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; font:700 13px var(--body) }
+.labels text,.drag-ghost text { fill:var(--ink); stroke:var(--white); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; font:700 13px var(--body) }
 .labels .group-label { fill:var(--main); font-size:16px }
 .play,.look { height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr); padding-left:env(safe-area-inset-left) }
 .bar { display:flex; align-items:center; gap:clamp(6px,2vw,16px); padding:0 max(clamp(8px,2vw,24px),env(safe-area-inset-right)) 0 clamp(8px,2vw,24px); position:relative; background:var(--card); border-bottom:var(--divider) }
@@ -166,6 +167,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .progress { position:absolute; bottom:0; left:0; right:0; height:3px; background:var(--plate) }
 .progress i { display:block; height:100%; background:var(--ok); transition:width var(--short) }
 .board { min-height:0; min-width:0; display:grid; grid-template-rows:minmax(0,1fr) calc(132px + env(safe-area-inset-bottom)); position:relative }
+/* 地方の EASY は県名の行が増えるので、絵が小さくなりすぎないようトレイを高くする */
+.board.region:not(.finished) { grid-template-rows:minmax(0,1fr) calc(150px + env(safe-area-inset-bottom)) }
 .tray { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--paper); padding-bottom:env(safe-area-inset-bottom); padding-right:env(safe-area-inset-right); border-top:var(--divider) }
 .filters { display:flex; gap:6px; padding:5px 10px 0 }
 .filters:empty { display:none }
@@ -234,6 +237,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .dismiss { position:absolute; right:6px; top:4px; width:46px; padding:0; background:var(--clear); border:0 }
 .load { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--sub); font-size:14px }
 @media(width < 768px) {
+  .map-tools .years { flex-basis:100% } /* 「かな」の右には「時代を追う」が入るので、年はいつも上の段 */
   .home { --action-bar-height:calc(78px + env(safe-area-inset-bottom)); padding-bottom:calc(20px + var(--action-bar-height)) }
   .home { padding-top:14px }
   .home h1 { margin:10px 0; font-size:min(7.4vw,32px); letter-spacing:0; white-space:nowrap }
@@ -252,7 +256,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 }
 /* tray.ts の sideTray と同じ条件 */
 @media(min-width:768px), (orientation:landscape) and (max-height:500px) {
-  .board { grid-template-columns:minmax(0,1fr) 336px; grid-template-rows:minmax(0,1fr) }
+  .board,.board.region:not(.finished) { grid-template-columns:minmax(0,1fr) 336px; grid-template-rows:minmax(0,1fr) }
   .tray { border-top:0; border-left:var(--divider) }
   .filters { flex-wrap:wrap; padding:12px 12px 0 }
   .filters input,.filters select { flex-basis:100% }
@@ -263,7 +267,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .result { position:absolute; right:0; bottom:0; border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:280px; max-height:calc(100% - 28px) }
 }
 @media(max-width:767px) and (orientation:landscape) and (max-height:500px) {
-  .board { grid-template-columns:minmax(0,1fr) calc(212px + env(safe-area-inset-right)) }
+  .board,.board.region:not(.finished) { grid-template-columns:minmax(0,1fr) calc(212px + env(safe-area-inset-right)) }
   .cards { grid-template-columns:repeat(2,88px) }
 }
 .time { --bars:44px; height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr) calc(112px + env(safe-area-inset-bottom)); padding-left:env(safe-area-inset-left); overflow:hidden }

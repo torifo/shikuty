@@ -1,6 +1,6 @@
 import { select, zoom, zoomIdentity, type ZoomTransform, type D3ZoomEvent, dragEnable } from "d3";
 import { icon } from "./icons.ts";
-import { pieceName, type MapData, type Piece } from "./maps.ts";
+import { pieceName, prefNote, type MapData, type Piece } from "./maps.ts";
 import { showRelief } from "./relief.ts";
 import { chooseLabelBoxes, milliseconds, type LabelBox, type Level, type Point } from "./rules.ts";
 
@@ -23,20 +23,27 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     svg("path", svg("clipPath", canvas, { id: "land" }), { d: data.plate });
     showRelief(data, ground, signal);
   }
+  // 遊んでいる間は、置いたピースの範囲が湖の上でも分かるようピースの下に、ほかは 1 つの水面に見えるよう上に描く
+  const lake = svg("path", world, { class: "lake", d: data.lakes });
   svg("path", world, { class: "coast", d: data.plate });
   if (level === "easy") svg("path", world, { class: "slots", d: data.slots });
   const shapes = svg("g", world), borders = svg("path", world, { class: "borders", d: data.borders });
+  if (mode !== "play") world.append(lake);
   if (mode === "play" && level !== "easy") borders.style.display = "none"; // 置く前の手がかりになるので、完成してから出す
   const labels = svg("g", canvas, { class: "labels" });
   // 置きっぱなしのピースは地名より上、ヒントより下。地名は world の外なので、同じ変形を持つ別の g に載せる
   const over = svg("g", canvas);
   const looseLayer = svg("g", over, { class: "loose-layer" });
   const hintLayer = svg("g", over, { class: "hint-layer" });
-  function label(name: string, yomi: string, cls: string) {
-    const el = svg("text", labels, { class:cls, "text-anchor":"middle", dy:".35em" });
+  // 置きっぱなしのピースの名前はピースより上に出す
+  const looseLabels = svg("g", canvas, { class: "labels" });
+  function label(name: string, yomi: string, cls: string, parent: Element = labels) {
+    const el = svg("text", parent, { class:cls, "text-anchor":"middle", dy:".35em" });
     return { name, yomi, el, bounds: new DOMRect() };
   }
   type Label = ReturnType<typeof label>;
+  const looseNodes = new Map<string, SVGGElement>(), looseTexts = new Map<string, { text: Label; p: Piece; at: Point }>();
+  const everyLabel = () => [...allLabels, ...[...looseTexts.values()].map(l => l.text)];
   interface Candidate extends LabelBox { label: Label; x: number; y: number }
   const nodes = new Map<string, SVGGElement>(), texts = new Map<string, Label>();
   const placed = new Set<string>();
@@ -77,8 +84,8 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     return [(x - ox) / fit, (y - oy) / fit];
   };
   function measureLabels() {
-    for (const text of allLabels) text.el.textContent = kana ? text.yomi : text.name;
-    for (const text of allLabels) text.bounds = text.el.getBBox();
+    for (const text of everyLabel()) text.el.textContent = kana ? text.yomi : text.name;
+    for (const text of everyLabel()) text.bounds = text.el.getBBox();
   }
   function candidate(label: Label, [x,y]: Point): Candidate {
     const b = label.bounds;
@@ -90,9 +97,18 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   function labelLayout() {
     const s = scale();
     const names: Candidate[][] = [];
-    function add(text: Label, points: Point[]) {
-      const options = points.map(p => candidate(text,screen(p))).filter(onScreen);
+    function add(text: Label, points: Point[], extra: Point[] = []) {
+      const options = [...extra, ...points.map(screen)].map(q => candidate(text,q)).filter(onScreen);
       if (options.length) names.push(options);
+    }
+    // 置きっぱなしの名前を先に選ばせ、重なった地名のほうを隠す
+    for (const [id,{text,p,at}] of looseTexts) {
+      if (looseNodes.get(id)?.classList.contains("held")) continue;
+      const shift = ([x,y]: Point): Point => [x+at[0]-p.center[0], y+at[1]-p.center[1]];
+      const b = text.bounds, x = screen(at)[0], top = screen(shift([0,p.top]))[1], bottom = screen(shift([0,p.top+p.height]))[1];
+      // 名前より小さいピースは、形が隠れないよう外側を先に試す
+      const inside = p.labelPoints.map(point => screen(shift(point))), outside: Point[] = [[x,top-4-b.y-b.height],[x,bottom+4-b.y]];
+      add(text, [], p.width*s < b.width*.9 ? [...outside,...inside] : [...inside,...outside]);
     }
     if (united) {
       for (const g of groups) add(g.text,g.points);
@@ -118,7 +134,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       visible.add(label);
       label.el.setAttribute("transform",`translate(${x} ${y})`);
     }
-    for (const label of allLabels) label.el.style.visibility = visible.has(label) ? "" : "hidden";
+    for (const label of everyLabel()) label.el.style.visibility = visible.has(label) ? "" : "hidden";
   }
   measureLabels();
   let onViewChange: (() => void) | undefined;
@@ -206,7 +222,6 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       node.classList.add("arrived");
     }
   }
-  const looseNodes = new Map<string, SVGGElement>();
   function setLoose(p: Piece, [x,y]: Point) {
     let g = looseNodes.get(p.id);
     if (!g) {
@@ -215,8 +230,22 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       looseNodes.set(p.id, g);
     } else looseLayer.append(g);
     g.setAttribute("transform", `translate(${x-p.center[0]} ${y-p.center[1]})`);
+    if (level !== "hard") {
+      let entry = looseTexts.get(p.id);
+      if (!entry) {
+        const note = prefNote(p,data.id,level), [name,yomi] = [p.name,p.yomi].map(n => note ? note+" "+n : n);
+        const text = label(name,yomi,"piece-label",looseLabels);
+        text.el.textContent = kana ? yomi : name; text.bounds = text.el.getBBox();
+        looseTexts.set(p.id, entry = { text, p, at:[x,y] });
+      }
+      entry.at = [x,y];
+    }
+    labelLayout();
   }
-  function dropLoose(id: string) { looseNodes.get(id)?.remove(); looseNodes.delete(id); }
+  function dropLoose(id: string) {
+    looseNodes.get(id)?.remove(); looseNodes.delete(id);
+    looseTexts.get(id)?.text.el.remove(); looseTexts.delete(id); labelLayout();
+  }
   function clearHint() { window.clearTimeout(hintTimer); hintLayer.replaceChildren(); }
   function hint(p: Piece) {
     clearHint();
@@ -237,9 +266,9 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   }, {once:true});
   return { canvas, nodes, show, setLoose, dropLoose, labelLayout,
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
-    holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); },
+    holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); labelLayout(); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
-    showAll() { borders.style.display = ""; surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
+    showAll() { borders.style.display = ""; world.append(lake); surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
     unite(on: boolean) {
       united = on; canvas.classList.toggle("united",on); labelLayout();
       for (const g of nodes.values()) g.setAttribute("aria-hidden",String(on));

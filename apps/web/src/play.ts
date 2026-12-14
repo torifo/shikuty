@@ -1,4 +1,4 @@
-import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, type MapData, type Piece } from "./maps.ts";
+import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, prefNote, type MapData, type Piece } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
 import { arrange, contains, direction, formatTime, milliseconds, placement, type Level, type Point } from "./rules.ts";
@@ -12,7 +12,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
   configure({year,map:id,level});
   root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="ホームへ">${icon("back")}</a>
     <h1>${name}</h1><span class="count"></span><span class="clock"></span><div class="progress"><i></i></div></header>
-    <div class="board"><div class="map-host"></div><aside class="tray" aria-label="ピーストレイ"></aside></div></main>`;
+    <div class="board${level === "easy" && id.startsWith("region-") ? " region" : ""}"><div class="map-host"></div><aside class="tray" aria-label="ピーストレイ"></aside></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!, side = root.querySelector<HTMLElement>(".tray")!;
   let persist = () => {};
   openMap(host,year,id,signal,ready);
@@ -35,6 +35,8 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     const ghost = document.createElementNS("http://www.w3.org/2000/svg","svg");
     ghost.classList.add("drag-ghost"); ghost.setAttribute("aria-hidden","true"); root.append(ghost);
     const ghostPath = document.createElementNS(ghost.namespaceURI,"path"); ghost.append(ghostPath);
+    const ghostText = level === "hard" ? null : document.createElementNS("http://www.w3.org/2000/svg","text");
+    if (ghostText) { ghostText.setAttribute("text-anchor","middle"); ghostText.setAttribute("dy",".35em"); ghost.append(ghostText); }
     let ghostId = "", ghostPoint: Point | null = null;
     function moveGhost(p: Piece, client: Point | null) {
       ghostPoint = client;
@@ -44,6 +46,15 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         ghostPath.setAttribute("class","piece-fill c"+p.c); ghostPath.setAttribute("d",p.d); ghostId = p.id;
       }
       ghostPath.setAttribute("transform",`translate(${client.join(" ")}) scale(${view.scale()}) translate(${-p.center[0]} ${-p.center[1]})`);
+      if (!ghostText) return;
+      ghostText.textContent = [prefNote(p,id,level),kana ? p.yomi : p.name].filter(Boolean).join(" ");
+      const s = view.scale(), b = ghostText.getBBox(), half = b.height/2;
+      let y = client[1];
+      if (p.width*s < b.width*.9) {
+        y = client[1]+(p.top-p.center[1])*s-6-half;
+        if (y < half) y = client[1]+(p.top+p.height-p.center[1])*s+6+half; // 画面の上からはみ出すときは下へ
+      }
+      ghostText.setAttribute("x",String(client[0])); ghostText.setAttribute("y",String(y));
     }
     function count() {
       root.querySelector(".count")!.textContent = placed.size+" / "+pieces.size;
@@ -212,14 +223,16 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     } else if (!away.size && (data.frame[2] < data.view[0] || data.frame[3] < data.view[1])) message("離島は「全体」で見えます");
     function complete() {
       done = true; time.stop(); state.seconds = Math.floor(time.seconds());
-      const improved = finish(year,id,level,state.seconds);
+      const record = best(year,id,level), improved = finish(year,id,level,state.seconds);
+      const gap = record === null ? 0 : record-state.seconds;
+      const compare = record === null ? "" : `<p class="stats">${gap > 0 ? "前の" : "自己"}ベスト ${formatTime(record)} ${gap > 0 ? "より "+formatTime(gap)+" 速い" : gap < 0 ? "まで、あと "+formatTime(-gap) : "と同じ"}</p>`;
       view.showAll(); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">ホームへ</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p><p class="${improved ? "best-badge" : "stats"}">${improved ? "自己ベスト更新" : "自己ベスト "+formatTime(best(year,id,level)!)}</p>`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (isCity(id)) {
         sheet.querySelector("h2")!.insertAdjacentHTML("afterend",`<p class="result-origin">${year}年の ${pieces.size} 市町村</p>`);

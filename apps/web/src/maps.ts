@@ -1,7 +1,8 @@
 import { geoPath } from "d3";
 import { feature, merge, mesh, neighbors } from "topojson-client";
 import type { Topology, GeometryCollection, Polygon as TopoPolygon, MultiPolygon } from "topojson-specification";
-import { shape, type Point, type Polygon } from "./rules.ts";
+import { shape, type Level, type Point, type Polygon } from "./rules.ts";
+import { lakePath, loadLakes } from "./lakes.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
 
@@ -42,11 +43,15 @@ export function mapName(id: string) {
 export async function loadMap(year: string, id: string, signal: AbortSignal) {
   const urls = import.meta.glob<string>("./maps/*/*.json", { query: "?url", import: "default", eager: true });
   const file = isCity(id) ? "pref-" + id.slice(5,7) : id;
+  loadLakes().catch(() => {}); // 地図と並べて取りに行く
   const res = await fetch(urls[`./maps/${year}/${file}.json`], { signal });
   if (!res.ok) throw Error("map");
   const topo: MapFile = await res.json();
   signal.throwIfAborted();
-  return { year, id, ...decodeMap(isCity(id) ? cropCity(topo,id.slice(5),mapName(id)) : topo,id) };
+  const data = decodeMap(isCity(id) ? cropCity(topo,id.slice(5),mapName(id)) : topo,id);
+  const lakes = await lakePath(year,data.merc,data.view);
+  signal.throwIfAborted();
+  return { year, id, lakes, ...data };
 }
 
 export function cropCity(topo: MapFile, code: string, name: string): MapFile {
@@ -91,6 +96,8 @@ export function decodeMap(topo: MapFile, id: string) {
 export type MapData = Awaited<ReturnType<typeof loadMap>>;
 export type Piece = MapData["pieces"][number];
 
+// 県名を添えるのは、いくつも県がある地方を EASY で遊ぶときだけ
+export const prefNote = (p: Piece, map: string, level?: Level) => level === "easy" && map.startsWith("region-") && REGIONS[Number(map.slice(7))-1].prefCodes.length > 1 ? mapName("pref-"+p.id.slice(0,2)) : "";
 export function pieceName(p: Piece) {
   return p.of ? p.name + "（" + p.of + "）" : p.name;
 }

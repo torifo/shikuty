@@ -1,4 +1,4 @@
-import { mapName, pieceName, type Piece } from "./maps.ts";
+import { mapName, pieceName, prefNote, type Piece } from "./maps.ts";
 import { milliseconds, reading, type Level, type Point } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
 
@@ -40,9 +40,10 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     if (level !== "hard") {
       const title = document.createElement("span");
       title.className = "card-name"; names.set(p.id,title); button.append(title);
-      if (p.of) {
+      const note = prefNote(p,map,level) || (p.of ? "（"+p.of+"）" : "");
+      if (note) {
         const of = document.createElement("span");
-        of.className = "of"; of.textContent = "（"+p.of+"）"; button.append(of);
+        of.className = "of"; of.textContent = note; button.append(of);
       }
     }
     keys.set(p.id,reading(name+" "+p.yomi)); buttons.set(p.id,button); list.append(button);
