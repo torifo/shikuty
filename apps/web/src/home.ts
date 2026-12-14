@@ -56,14 +56,14 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   root.innerHTML = `<main class="home"><header class="brand">${icon("map")}シクティ</header>
     <h1>日本地図ジグソーパズル</h1>
     <div class="scope-block">${segment("scope","地図のレベル",scopes,scopes.map(scope => scopeLabel(scope,maps[scope].map(key => size[key]))))}
-    ${allYears.length > 1 ? `<div class="eras" role="group" aria-label="年代">${allYears.map(y => `<button class="era" data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("")}</div>`
+    ${allYears.length > 1 ? `<div class="eras" role="group" aria-label="年代">${allYears.map(y => `<button class="era" data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("")}</div><a class="button time-entry" href="#/time">${icon("play")}時代を追う<small>${allYears[0]} → ${latestYear()}</small></a>`
       : `<p class="eras"><span class="era now">${yearLabel(year)}</span><span class="era">過去の年代版<small>準備中</small></span></p>`}</div><div class="home-grid">
     <section class="atlas"><div class="home-map map-host"></div><div class="atlas-caption"><strong>制覇</strong>${cities.length ? `<span>今の市 <b>${done.size}</b> / ${cities.length}</span><span>都道府県 <b>${prefectures}</b> / ${maps.pref.length}</span>` : `<span>都道府県 <b>${prefectures}</b> / 47</span><span>地方 <b>${regions.filter(r => r.conquered).length}</b> / 8</span>`}</div><select class="map-select" aria-label="遊ぶ地図"></select><select class="map-select city-select" aria-label="今の市区町村" hidden></select></section>
     <section class="settings">
     ${segment("level","難易度",levels,["EASY","NORMAL","HARD"])}<p class="description"></p>
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
     <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li${r.conquered ? ' class="conquered"' : ""}><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span></li>`).join("")}</ul></section>
-    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}一部の小さな島は省いています。</footer></main>`;
+    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。一部の小さな島は省いています。</footer></main>`;
   const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
   const citySelect = root.querySelector<HTMLSelectElement>(".city-select")!;
   let view: MapView | undefined;

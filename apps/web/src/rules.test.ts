@@ -5,6 +5,7 @@ import { geoPath } from "d3";
 import { feature, neighbors } from "topojson-client";
 import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
 import { cropCity, decodeMap } from "./maps.ts";
+import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
 import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
@@ -209,4 +210,35 @@ test("全国・8地方・47都道府県のカタログ、地名、中心点、�
   t.diagnostic(`すべての地図の異色の隣接ペア ${distinct}/${pairs}（${(distinct/pairs*100).toFixed(2)}%）、同色 ${pairs-distinct} 組`);
   assert.ok(pairs > 0);
   assert.equal(distinct,pairs);
+});
+
+test("時代を追う：数・消える年・再生の進み方", () => {
+  assert.equal(countAt(1800),15859);
+  assert.equal(countAt(2026),1718);
+  assert.equal(Math.round(countAt(1950.8)),10480);
+  for (const value of [0.1,.5,.9]) assert.ok(Math.abs(share(1950.75,2000.75,yearAtShare(1950.75,2000.75,value))-value) < .001);
+  assert.ok(share(1950.75,2000.75,1962) > .9); // 昭和の大合併のうちに、ほとんど消える
+  let year = 1950.75, seconds = 0;
+  while (year < 2026 && seconds < 60) { const next = advance(year,1/60,2026); assert.ok(next > year); year = next; seconds += 1/60; }
+  assert.equal(year,2026);
+  assert.ok(seconds > 10 && seconds < 20,String(seconds));
+});
+
+test("時代を追う：年ごとの地図は次の年の地図へつながる", () => {
+  const folder = new URL("./maps/time/",import.meta.url);
+  const files = readdirSync(folder).sort().map(name => JSON.parse(readFileSync(new URL(name,folder),"utf8")));
+  assert.ok(files.length > 1);
+  files.forEach((file,i) => {
+    const pieces = file.objects.pieces.geometries, next = files[i+1];
+    assert.ok(pieces.every((g: any) => g.properties.n));
+    if (next) {
+      assert.ok(file.at < next.at);
+      const linked = pieces.filter((g: any) => g.properties.x !== undefined);
+      assert.ok(linked.length >= pieces.length-5);
+      assert.ok(linked.every((g: any) => g.properties.x < next.objects.pieces.geometries.length));
+    } else {
+      assert.ok(pieces.every((g: any) => /^\d\d$/.test(g.properties.p) && g.properties.c >= 0 && g.properties.c <= 4));
+      assert.equal(Object.keys(file.frames).filter(key => key.startsWith("pref-")).length,47);
+    }
+  });
 });

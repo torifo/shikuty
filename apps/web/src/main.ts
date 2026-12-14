@@ -2,7 +2,8 @@ import "./style.css";
 import * as home from "./home.ts";
 import * as play from "./play.ts";
 import * as look from "./look.ts";
-import { LEGACY_YEAR, latestYear, mapName, validMap, yearLabel } from "./maps.ts";
+import * as time from "./time.ts";
+import { LEGACY_YEAR, latestYear, lookable, mapName, validMap, yearLabel } from "./maps.ts";
 import { levels, type Level } from "./rules.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
@@ -10,10 +11,12 @@ let cleanup: (() => void) | undefined, version = 0;
 function route() {
   // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>。年の無い形は 2026 として開く
   const match = /^#\/(play|look)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
+  const ages = /^#\/time(?:\/((?:pref|region)-\d+))?$/.exec(location.hash); // #/time は全国、#/time/<地図> は県と地方
   const year = match?.[2] ?? LEGACY_YEAR;
-  const valid = match && validMap(year, match[3]) && (match[1] === "play" ? levels.includes(match[4] as Level) : !match[4]);
-  if (!valid && location.hash !== "#/") history.replaceState(null,"","#/");
-  const kind = valid ? match[1] : "home", id = valid ? match[3] : "japan";
+  const valid = match && (match[1] === "play" ? validMap(year, match[3]) && levels.includes(match[4] as Level) : lookable(year, match[3]) && !match[4]);
+  const past = ages && validMap(latestYear(), ages[1] ?? "japan");
+  if (!valid && !past && location.hash !== "#/") history.replaceState(null,"","#/");
+  const kind = valid ? match[1] : past ? "time" : "home", id = valid ? match[3] : past ? ages[1] ?? "japan" : "japan";
   const level = valid ? match[4] as Level : "easy";
   const current = ++version;
   cleanup?.(); cleanup = undefined;
@@ -21,8 +24,8 @@ function route() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
     if (kind === "home") void renew();
-    document.title = kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
-    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : home.mount(root,{restart:route});
+    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
+    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "time" ? time.mount(root,{id,restart:route}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!;
       heading.tabIndex = -1; heading.focus({preventScroll:true});
@@ -36,7 +39,7 @@ root.addEventListener("click", e => {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a") : null;
   if (!link) return;
-  if (link.matches('.home a[href^="#/"]')) {
+  if (link.matches('.home a[href^="#/"],.time-link')) {
     e.preventDefault();
     history.pushState({fromHome:true}, "", link.hash);
     route();

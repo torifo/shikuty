@@ -287,6 +287,7 @@ mkdirSync(TMP, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 const noYomi = new Map();
 const basePath = await base(srcs, year);
+if (args.includes("--base")) process.exit(); // 「時代を追う」だけに使う年は、ここまででよい
 if (NOW_SRC) await joinNow(basePath);
 const extPath = join(TMP, "extents.json");
 await run(MAPSHAPER, ["8gb", "-i", basePath, "-each", "b = this.bounds", "-o", extPath, "format=json"], { maxBuffer: 1 << 26 });
