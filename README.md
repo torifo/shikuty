@@ -11,6 +11,8 @@
 
 **遊ぶ**: https://shikuty.opus.riumu.net
 
+**45 秒の紹介動画**: [縦長](docs/video/shikuty-45.mp4) ・ [横長](docs/video/shikuty-45-pc.mp4)
+
 <p align="center">
   <img src="docs/images/play-pc.webp" alt="PC で近畿地方を組んでいる途中の画面。置いたピースに地形と市町村の名前が出て、右にまだ置いていないピースが並ぶ" width="820">
 </p>
@@ -62,7 +64,7 @@ shikuty/
 ├── apps/web/         # 画面と、同梱する地図データ
 ├── apps/api/         # Rails の API（画面は使っていない）
 ├── data-pipeline/    # 地図データを作る道具
-└── docs/             # 文書と README の画像
+└── docs/             # 文書と、README の画像・動画
 ```
 
 - [地図データの作り方](docs/map-data.md)
