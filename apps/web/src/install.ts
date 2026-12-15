@@ -2,10 +2,9 @@ import { icon } from "./icons.ts";
 import { invite, invited, played } from "./store.ts";
 
 interface InstallEvent extends Event { prompt(): Promise<void> }
-// Android の Chrome は、追加できる状態になるとこの出来事が届く。受け取っておき、案内のボタンを押したときに端末の確認を出す
+// Android と PC の Chrome・Edge は、追加できる状態になるとこの出来事が届く。受け取っておき、案内のボタンを押したときに端末の確認を出す
 let ready: InstallEvent | null = null, offer = () => {};
 window.addEventListener("beforeinstallprompt",e => {
-  if (!matchMedia("(pointer:coarse)").matches) return; // PC は、ブラウザのアドレス欄のボタンに任せる
   e.preventDefault(); ready = e as InstallEvent; offer();
 });
 // iPhone・iPad には追加を呼び出す仕組みが無いので、手順を見せる。アプリの中のブラウザ（LINE など）からは追加できない
@@ -19,7 +18,8 @@ export function offerInstall(home: HTMLElement, signal: AbortSignal) {
   offer = () => {
     if (!waited || signal.aborted || !ready && !apple() || installed() || invited() || !played()) return;
     invite();
-    home.insertAdjacentHTML("beforeend",`<aside class="install" aria-label="ホーム画面に追加"><p><strong>シクティをホーム画面に</strong>${ready
+    const title = `シクティを${matchMedia("(pointer:coarse)").matches ? "ホーム画面" : "アプリ"}に`;
+    home.insertAdjacentHTML("beforeend",`<aside class="install" aria-label="${title}追加"><img src="/icon-192.png" alt=""><p><strong>${title}</strong>${ready
       ? `<small>次からアイコンで開けます</small>` : `<small>共有${icon("share")} →「ホーム画面に追加」</small><small>共有が無いときは「…」の中</small><small>今の記録は引き継がれません</small>`}</p>
       ${ready ? '<button class="add">追加する</button>' : ""}<button class="dismiss" aria-label="案内を閉じる">${icon("close")}</button></aside>`);
     const card = home.querySelector(".install")!;

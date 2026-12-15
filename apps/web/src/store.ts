@@ -62,8 +62,8 @@ export function finish(year: string, map: string, level: Level, seconds: number)
 export function played() {
   try { return Object.keys(localStorage).some(key => /^shikuty:\d{4}:(best|game):/.test(key)); } catch { return false; }
 }
-export const invited = () => read("shikuty:invited") === true;
-export const invite = () => write("shikuty:invited", true);
+export const invited = () => read("shikuty:offered") === true;
+export const invite = () => write("shikuty:offered", true);
 export function cleared(year: string, map: string) {
   return levels.reduce((highest, level, i) => best(year, map, level) === null ? highest : i + 1, 0);
 }

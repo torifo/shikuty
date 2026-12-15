@@ -210,9 +210,19 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .pick small { display:block; font-size:12px; line-height:1.4 }
 @media(max-width:359px) { .pick .primary .icon { display:none } } /* ボタンを 1 行に並べ、地図の高さを残す */
 /* ホーム画面に置く案内。下に固定した主ボタンの上に浮かべる */
-.install { position:fixed; z-index:3; left:12px; right:12px; bottom:calc(var(--action-bar-height,10px) + 10px); display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 54px 12px 16px;
+.install { position:fixed; z-index:3; left:12px; right:12px; bottom:calc(var(--action-bar-height,10px) + 10px); max-width:400px; margin-inline:auto; display:grid; grid-template-columns:48px minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 16px;
   border:1px solid var(--line); border-radius:var(--r); background:var(--card); box-shadow:var(--lift); animation:offer 420ms var(--spring) both }
-.install p { flex:1 1 auto; min-width:0; line-height:1.5 }
+.install img { width:48px; height:48px; border-radius:11px }
+.install p { line-height:1.5 }
+.install .add { grid-area:2 / 1 / auto / -1 }
+.install .dismiss { position:static; align-self:start; margin:-8px -10px -8px -8px }
+@media(max-width:359px) { .install { grid-template-columns:minmax(0,1fr) auto } .install img { display:none } }
+/* 幅があるときは中身の幅の 1 行にする */
+@media(min-width:560px) {
+  .install { width:fit-content; max-width:none; grid-template-columns:48px auto; grid-auto-flow:column }
+  .install .add { grid-area:auto; margin-left:8px }
+  .install .dismiss { align-self:center }
+}
 .install strong { display:block; font:700 17px/1.5 var(--head); color:var(--main) }
 .install small { display:block; font-size:13px; color:var(--sub) }
 .install small .icon { width:17px; height:17px; margin:0 2px 0 4px; vertical-align:-3px; color:var(--main) }
@@ -284,7 +294,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .home h1 { margin:34px 0 }
   .home-grid { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:28px clamp(22px,4vw,52px) }
   .scope-block { margin-bottom:28px }
-  .install { left:auto; right:24px; bottom:24px; width:min(400px,calc(100% - 48px)) }
+  .install { left:auto; right:24px; bottom:24px }
   .scope-block .segment label { height:68px; font-size:17px }
   .scope-block .segment small { font-size:13px }
 }
