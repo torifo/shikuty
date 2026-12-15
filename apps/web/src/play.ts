@@ -10,7 +10,8 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
   const controller = new AbortController(), {signal} = controller;
   const name = mapName(id);
   configure({year,map:id,level});
-  root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="ホームへ">${icon("back")}</a>
+  const backTo = history.state?.area ? "制覇の地図へ" : "ホームへ";
+  root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="${backTo}">${icon("back")}</a>
     <h1>${name}</h1><span class="count"></span><span class="clock"></span><div class="progress"><i></i></div></header>
     <div class="board${level === "easy" && id.startsWith("region-") ? " region" : ""}"><div class="map-host"></div><aside class="tray" aria-label="ピーストレイ"></aside></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!, side = root.querySelector<HTMLElement>(".tray")!;
@@ -231,7 +232,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
-        <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">ホームへ</a></div></section>`);
+        <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
       sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;

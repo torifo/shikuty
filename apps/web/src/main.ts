@@ -3,20 +3,21 @@ import * as home from "./home.ts";
 import * as play from "./play.ts";
 import * as look from "./look.ts";
 import * as time from "./time.ts";
-import { LEGACY_YEAR, latestYear, lookable, mapName, validMap, yearLabel } from "./maps.ts";
+import * as area from "./area.ts";
+import { LEGACY_YEAR, latestYear, lookable, mapName, validMap, validYear, yearLabel } from "./maps.ts";
 import { levels, type Level } from "./rules.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 let cleanup: (() => void) | undefined, version = 0, shown = "";
 function route() {
-  // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>。年の無い形は 2026 として開く
-  const match = /^#\/(play|look)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
+  // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>、#/area/<年>/<地方の番号>。年の無い形は 2026 として開く
+  const match = /^#\/(play|look|area)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
   const ages = /^#\/time(?:\/((?:pref|region)-\d+))?$/.exec(location.hash); // #/time は全国、#/time/<地図> は県と地方
   const year = match?.[2] ?? LEGACY_YEAR;
-  const valid = match && (match[1] === "play" ? validMap(year, match[3]) && levels.includes(match[4] as Level) : lookable(year, match[3]) && !match[4]);
+  const valid = match && (match[1] === "area" ? validYear(year) && /^[1-8]$/.test(match[3]) && !match[4] : match[1] === "play" ? validMap(year, match[3]) && levels.includes(match[4] as Level) : lookable(year, match[3]) && !match[4]);
   const past = ages && validMap(latestYear(), ages[1] ?? "japan");
   if (!valid && !past && location.hash !== "#/") history.replaceState(null,"","#/");
-  const kind = valid ? match[1] : past ? "time" : "home", id = valid ? match[3] : past ? ages[1] ?? "japan" : "japan";
+  const kind = valid ? match[1] : past ? "time" : "home", id = valid ? (match[1] === "area" ? "area-" : "")+match[3] : past ? ages[1] ?? "japan" : "japan";
   const level = valid ? match[4] as Level : "easy";
   const current = ++version;
   const era = location.hash === shown && document.activeElement?.closest("[data-year]"); // ホームで年を替えただけなら、押した年のボタンに戻す
@@ -26,8 +27,8 @@ function route() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
     if (kind === "home") void renew();
-    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : "")+" | シクティ";
-    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "time" ? time.mount(root,{id,restart:route}) : home.mount(root,{restart:route});
+    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "日本地図ジグソーパズル | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
+    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "area" ? area.mount(root,{year,id}) : kind === "time" ? time.mount(root,{id,restart:route}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!, same = era ? root.querySelector<HTMLElement>('[data-year][aria-pressed="true"]') : null;
       heading.tabIndex = -1; (same ?? heading).focus({preventScroll:true});
@@ -41,9 +42,9 @@ root.addEventListener("click", e => {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a") : null;
   if (!link) return;
-  if (link.matches('.home a[href^="#/"],.time-link')) {
+  if (link.matches('.home a[href^="#/"],.time-link,.area .go')) { // area は、完成したあとに制覇の地図へ戻すための印
     e.preventDefault();
-    history.pushState({fromHome:true}, "", link.hash);
+    history.pushState({fromHome:true,area:link.matches(".go")}, "", link.hash);
     route();
   } else if (link.matches('.bar .back,.result a[href="#/"]')) {
     e.preventDefault();

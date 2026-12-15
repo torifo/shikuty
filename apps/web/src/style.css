@@ -92,11 +92,15 @@ button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .conquest { margin-top:30px }
 .conquest h2 { font-size:20px; margin-bottom:12px }
 .conquest ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
-.conquest li { display:grid; grid-template-columns:1fr auto; gap:6px 8px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r); background:var(--card); font-size:14px; font-weight:700 }
+.conquest a { display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px 8px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r); background:var(--card); color:var(--ink); font-size:14px; font-weight:700; text-decoration:none; -webkit-tap-highlight-color:transparent }
+.conquest a:hover { box-shadow:var(--small-shadow) }
+.conquest a:active { transform:translateY(1px) }
+.conquest a > .icon { width:14px; height:14px; margin:-4px -3px -4px 0; justify-self:end; opacity:.7; transition:translate var(--short) var(--spring) }
+.conquest a:hover > .icon { translate:2px 0 }
 .region-name { display:flex; align-items:center; gap:4px; min-width:0 }
 .region-name .icon { width:16px; height:16px }
 .region-count { font-variant-numeric:tabular-nums; white-space:nowrap }
-.region-bar { grid-column:1 / -1; height:6px; border-radius:99px; background:var(--plate); overflow:hidden }
+.region-bar { height:6px; border-radius:99px; background:var(--plate); overflow:hidden }
 .region-bar i { display:block; height:100%; background:var(--ok) }
 .conquest .conquered { background:var(--main); border-color:var(--main); color:var(--white) }
 .conquest .conquered .region-bar { background:color-mix(in srgb,var(--white) 30%,transparent) }
@@ -107,7 +111,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .map-svg { width:100%; height:100%; display:block }
 .map-svg { outline:none; -webkit-tap-highlight-color:transparent; user-select:none }
 .map-svg:focus-visible,.time-canvas:focus-visible { outline:3px solid var(--accent); outline-offset:-4px }
-.play .map-svg,.look .map-svg { touch-action:none }
+.play .map-svg,.look .map-svg,.area .map-svg { touch-action:none }
 .map-svg path,.inset,.thumb path,.drag-ghost path { vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-linecap:round }
 .context { fill:var(--near); stroke:var(--near-line); stroke-width:calc(1px * var(--k)) }
 .inset { fill:var(--sea-2); stroke:var(--near-line); stroke-width:calc(1px * var(--k)) }
@@ -156,7 +160,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .labels,.hint-layer,.loose-shadow { pointer-events:none }
 .labels text,.drag-ghost text { fill:var(--ink); stroke:var(--white); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; font:700 13px var(--body) }
 .labels .group-label { fill:var(--main); font-size:16px }
-.play,.look { height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr); padding-left:env(safe-area-inset-left) }
+.play,.look,.area { height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr); padding-left:env(safe-area-inset-left) }
 .bar { display:flex; align-items:center; gap:clamp(6px,2vw,16px); padding:0 max(clamp(8px,2vw,24px),env(safe-area-inset-right)) 0 clamp(8px,2vw,24px); position:relative; background:var(--card); border-bottom:var(--divider) }
 .bar h1 { font-size:clamp(16px,3vw,23px); line-height:1.2; margin-right:auto }
 .back { width:46px; flex:none; padding:0; border-color:var(--clear); background:var(--clear) }
@@ -193,6 +197,26 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .cards:not(:has(.piece-card:not([hidden]):not(:disabled))) { display:none }
 /* --low は、下の端まで地図になる画面の、画面の下の余白 */
 .look { --low:env(safe-area-inset-bottom) }
+/* 地方の制覇の地図。まだの県は、地形を紙の色で隠す */
+.area { grid-template-rows:56px minmax(0,1fr) auto }
+.area .yet .piece-fill { fill:var(--card); fill-opacity:1 }
+.area .yet.raised .piece-fill { fill:color-mix(in srgb,var(--accent) 14%,var(--card)) }
+.pick { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 16px; background:var(--card); border-top:var(--divider) }
+.pick > div { flex:1 0 100%; display:flex; align-items:baseline; gap:2px 12px; flex-wrap:wrap }
+.pick h2 { font-size:22px; color:var(--main) }
+.pick .stats { margin:0 }
+.pick .button { flex:1 1 auto; white-space:nowrap; height:auto; min-height:56px; padding:6px 12px; line-height:1.25; text-align:left; justify-content:space-between }
+.pick .button:not(.primary) { justify-content:center; text-align:center }
+.pick small { display:block; font-size:12px; line-height:1.4 }
+@media(max-width:359px) { .pick .primary .icon { display:none } } /* ボタンを 1 行に並べ、地図の高さを残す */
+/* ホーム画面に置く案内。下に固定した主ボタンの上に浮かべる */
+.install { position:fixed; z-index:3; left:12px; right:12px; bottom:calc(var(--action-bar-height,10px) + 10px); display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 54px 12px 16px;
+  border:1px solid var(--line); border-radius:var(--r); background:var(--card); box-shadow:var(--lift); animation:offer 420ms var(--spring) both }
+.install p { flex:1 1 auto; min-width:0; line-height:1.5 }
+.install strong { display:block; font:700 17px/1.5 var(--head); color:var(--main) }
+.install small { display:block; font-size:13px; color:var(--sub) }
+.install small .icon { width:17px; height:17px; margin:0 2px 0 4px; vertical-align:-3px; color:var(--main) }
+@keyframes offer { from { opacity:0; transform:translateY(24px) } }
 .zoom-tools,.map-tools { position:absolute; bottom:max(10px,var(--low,0px)); display:flex; gap:5px }
 .zoom-tools { right:max(10px,env(safe-area-inset-right)) }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
@@ -260,6 +284,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .home h1 { margin:34px 0 }
   .home-grid { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:28px clamp(22px,4vw,52px) }
   .scope-block { margin-bottom:28px }
+  .install { left:auto; right:24px; bottom:24px; width:min(400px,calc(100% - 48px)) }
   .scope-block .segment label { height:68px; font-size:17px }
   .scope-block .segment small { font-size:13px }
 }
@@ -273,13 +298,19 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .cards { width:100%; height:auto; padding:14px 10px; display:grid; grid-template-columns:repeat(3,88px); justify-content:space-evenly; align-items:stretch; gap:9px 4px }
   .piece-card { height:auto; min-height:110px; touch-action:pan-y }
   .board.finished { grid-template-columns:minmax(0,1fr) }
-  .play { --low:env(safe-area-inset-bottom) }
+  .play,.area { --low:env(safe-area-inset-bottom) }
+  .area { grid-template:56px minmax(0,1fr) / minmax(0,1fr) calc(300px + env(safe-area-inset-right)) }
+  .area .bar { grid-column:1 / -1 }
+  .pick { flex-direction:column; flex-wrap:nowrap; align-items:stretch; padding:20px max(20px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) 20px; border-top:0; border-left:var(--divider); overflow:auto }
+  .pick > div,.pick .button { flex:none }
+  .pick > div { margin-bottom:6px }
   .board:has(.result) .zoom-tools { visibility:hidden } /* 結果の枠の下からのぞくので、閉じるまで隠す */
   .result { position:absolute; right:env(safe-area-inset-right); bottom:env(safe-area-inset-bottom); border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:280px; max-height:calc(100% - 28px) }
 }
 @media(max-width:767px) and (orientation:landscape) and (max-height:500px) {
   .board,.board.region:not(.finished) { grid-template-columns:minmax(0,1fr) calc(212px + env(safe-area-inset-right)) }
   .cards { grid-template-columns:repeat(2,88px) }
+  .area { grid-template-columns:minmax(0,1fr) calc(236px + env(safe-area-inset-right)) }
 }
 .time { --bars:44px; height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr) calc(112px + env(safe-area-inset-bottom)); padding-left:env(safe-area-inset-left); overflow:hidden }
 .time-stage,.time-canvas { position:absolute; inset:0 }
@@ -347,7 +378,7 @@ html[data-screen="play"]::view-transition-new(root) { animation:enter var(--page
   .hint-line { animation:fade-out 250ms linear calc(var(--hint-duration) - 250ms) forwards; stroke-dasharray:none }
   .raised .piece-fill { transform:none }
   .arrived,.arrived .piece-fill { animation:fade var(--fade) linear }
-  .time-play .icon,.time-now small { animation:none }
+  .time-play .icon,.time-now small,.install { animation:none }
   .leaving { animation:fade-out var(--fade) linear forwards }
   ::view-transition-old(root) { animation:fade-out var(--fade) linear both }
   ::view-transition-new(root),html[data-screen="play"]::view-transition-new(root) { animation:fade var(--fade) linear both }

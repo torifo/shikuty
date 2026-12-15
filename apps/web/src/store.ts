@@ -58,6 +58,12 @@ export function finish(year: string, map: string, level: Level, seconds: number)
   save(year, map, level, null);
   return improved;
 }
+// ホーム画面に置く案内は、1 度遊んだ人に 1 回だけ出す
+export function played() {
+  try { return Object.keys(localStorage).some(key => /^shikuty:\d{4}:(best|game):/.test(key)); } catch { return false; }
+}
+export const invited = () => read("shikuty:invited") === true;
+export const invite = () => write("shikuty:invited", true);
 export function cleared(year: string, map: string) {
   return levels.reduce((highest, level, i) => best(year, map, level) === null ? highest : i + 1, 0);
 }
@@ -67,7 +73,7 @@ export function conquest(year: string) {
   const regions = REGIONS.map((r, i) => {
     const count = r.prefCodes.filter(code => done.has(code)).length;
     const conquered = count === r.prefCodes.length || cleared(year, "region-" + (i + 1)) > 0;
-    return { name: r.name, count: conquered ? r.prefCodes.length : count, total: r.prefCodes.length, conquered };
+    return { id: i + 1, name: r.name, count: conquered ? r.prefCodes.length : count, total: r.prefCodes.length, conquered };
   });
   return { prefectures: done.size, regions };
 }

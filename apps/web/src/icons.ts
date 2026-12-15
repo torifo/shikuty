@@ -8,6 +8,8 @@ const paths = {
   arrow: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
   tidy: '<path d="M4 13h4l1 3h6l1-3h4M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>',
   check: '<path d="m5 12 5 5 9-10"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
+  share: '<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>',
   play: '<path d="M7 4v16l13-8Z"/>',
   pause: '<path d="M8 5v14m8-14v14"/>',
   replay: '<path fill="none" d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5"/>',

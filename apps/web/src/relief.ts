@@ -1,4 +1,4 @@
-import { isCity, type MapData } from "./maps.ts";
+import { isArea, isCity, type MapData } from "./maps.ts";
 
 const urls = import.meta.glob<string>("./maps/2026/relief/*/*.webp", { query: "?url", import: "default", eager: true });
 const index = Object.values(import.meta.glob<Record<string,MapData["merc"]>>("./maps/2026/relief/index.json", { import: "default", eager: true }))[0];
@@ -9,7 +9,7 @@ export const hasRelief = !!index && Object.keys(urls).length > 0;
 // 標高の絵があるときだけ、ピースの塗りをその絵に差し替える。絵は 2026 年の 1 組だけで、昔の年と「今の市」には位置と倍率を合わせて使う。
 // 読み込み前・失敗時は今の色のまま。
 export function showRelief(data: MapData, ground: SVGGElement, signal: AbortSignal) {
-  const id = isCity(data.id) ? "pref-"+data.id.slice(5,7) : data.id;
+  const id = isCity(data.id) ? "pref-"+data.id.slice(5,7) : isArea(data.id) ? "region-"+data.id.slice(5) : data.id;
   if (!index?.[id]) return;
   const [mx,my,k] = data.merc, [w,h] = data.view;
   // 昔は県の中で今はよその県の所は、県の絵に無い。粗いが、全国の絵を下に敷いて埋める

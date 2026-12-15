@@ -86,9 +86,9 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   assert.equal(best(Y,map,level),62); assert.equal(cleared(Y,map),3);
   // 都道府県は完成が 1 つでもあれば制覇。地方は県が全部そろうか、地方の地図の完成で制覇
   for (const code of ["02","03","04","05","06"]) finish(Y,"pref-"+code,"hard",50);
-  assert.deepEqual(conquest(Y).regions[1],{name:"東北",count:5,total:6,conquered:false});
+  assert.deepEqual(conquest(Y).regions[1],{id:2,name:"東北",count:5,total:6,conquered:false});
   finish(Y,"region-2","easy",50);
-  assert.deepEqual(conquest(Y).regions[1],{name:"東北",count:6,total:6,conquered:true});
+  assert.deepEqual(conquest(Y).regions[1],{id:2,name:"東北",count:6,total:6,conquered:true});
   assert.equal(conquest(Y).prefectures,5);
   save(Y,map,level,{...game,order:["a","a"]}); assert.equal(progress(Y,map,level),null);
   const key = [...values.keys()].find(k=>k.includes("game:"))!;

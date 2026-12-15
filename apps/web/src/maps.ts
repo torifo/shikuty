@@ -30,36 +30,52 @@ export const validMap = (year: string, id: string) => validYear(year) && Object.
 // 昔の県はパズルには多すぎるものがある。見るだけなら全部の県を開ける
 export const lookable = (year: string, id: string) => validMap(year, id) || (validYear(year) && PREFECTURES.some(p => "pref-" + p.code === id));
 export const isCity = (id: string) => id.startsWith("city-");
+export const isArea = (id: string) => id.startsWith("area-"); // 地方の制覇の地図。area-4 は中部地方の 9 県
 export const cityIds = (year: string) => Object.keys(counts(year)).filter(isCity).sort();
 export const regionId = (code: string) => "region-" + (1 + REGIONS.findIndex(r => r.prefCodes.includes(code)));
 export function mapName(id: string) {
   if (id === "japan") return "全国";
   if (isCity(id)) return Object.values(eraNotes()).map(era => era.cities?.[id.slice(5)]).find(name => name !== undefined)!;
   if (id.startsWith("pref-")) return PREFECTURES.find(p => p.code === id.slice(5))!.name;
-  const name = REGIONS[Number(id.slice(7)) - 1].name;
+  const name = REGIONS[Number(id.split("-")[1]) - 1].name;
   return name === "北海道" ? name : name + "地方";
 }
 
 export async function loadMap(year: string, id: string, signal: AbortSignal) {
   const urls = import.meta.glob<string>("./maps/*/*.json", { query: "?url", import: "default", eager: true });
-  const file = isCity(id) ? "pref-" + id.slice(5,7) : id;
+  const file = isCity(id) ? "pref-" + id.slice(5,7) : isArea(id) ? "japan" : id;
   loadLakes().catch(() => {}); // 地図と並べて取りに行く
   const res = await fetch(urls[`./maps/${year}/${file}.json`], { signal });
   if (!res.ok) throw Error("map");
   const topo: MapFile = await res.json();
   signal.throwIfAborted();
-  const data = decodeMap(isCity(id) ? cropCity(topo,id.slice(5),mapName(id)) : topo,id);
+  const data = decodeMap(isCity(id) ? cropCity(topo,id.slice(5),mapName(id)) : isArea(id) ? cropArea(topo,id) : topo,id);
   const lakes = await lakePath(year,data.merc,data.view);
   signal.throwIfAborted();
   return { year, id, lakes, ...data };
 }
 
 export function cropCity(topo: MapFile, code: string, name: string): MapFile {
+  const cut = crop(topo, p => p.to === code);
+  return { ...cut, groups: [{ name, yomi: name, ids: cut.objects.pieces.geometries.map(g => g.properties!.id) }] };
+}
+// 地方の県だけにする。東京の小笠原のような遠い島で小さくならないよう、はじめは各県のいちばん大きい陸を収める
+export function cropArea(topo: MapFile, id: string): MapFile {
+  const codes = REGIONS[Number(id.slice(5)) - 1].prefCodes, cut = crop(topo, p => codes.includes(p.id)), path = geoPath();
+  const lands = feature(cut, cut.objects.pieces).features.map(({ geometry: g }) => {
+    const parts = (g.type === "MultiPolygon" ? g.coordinates : g.type === "Polygon" ? [g.coordinates] : []) as Polygon[];
+    return parts.map(coordinates => ({ type: "Polygon" as const, coordinates })).reduce((a,b) => path.area(a) >= path.area(b) ? a : b);
+  });
+  const [[x,y],[right,bottom]] = path.bounds({ type: "GeometryCollection", geometries: lands });
+  return { ...cut, frame: [x,y,right-x,bottom-y] };
+}
+function crop(topo: MapFile, keep: (p: Properties) => boolean): MapFile {
   const { pieces, context } = topo.objects;
   // 県をまたいで入った町村は、context のほうに to を持って入っている
   const all = [...pieces.geometries, ...context.geometries as typeof pieces.geometries];
-  const geometries = all.filter(g => g.properties?.to === code);
-  const others = all.filter(g => g.properties?.to !== code).map(g => ({ ...g, properties: {} }));
+  const kept = (g: typeof all[number]) => !!g.properties?.id && keep(g.properties);
+  const geometries = all.filter(kept);
+  const others = all.filter(g => !kept(g)).map(g => ({ ...g, properties: {} }));
   const collection = { ...pieces, geometries };
   const [[x,y],[right,bottom]] = geoPath().bounds(feature(topo,collection));
   const w = right-x, h = bottom-y, s = 1000/Math.max(w,h);
@@ -71,7 +87,7 @@ export function cropCity(topo: MapFile, code: string, name: string): MapFile {
     transform: { scale: [sx*s,sy*s], translate: [(tx-x)*s,(ty-y)*s] },
     view: [Math.round(w*s*10)/10,Math.round(h*s*10)/10],
     merc: [mx+x/k,my-y/k,k*s], insets: [],
-    groups: [{ name, yomi: name, ids: geometries.map(g => g.properties!.id) }] };
+    groups: [] };
 }
 
 const prefOf = (g: { properties?: unknown }) => (g.properties as Properties).id.slice(0,2);

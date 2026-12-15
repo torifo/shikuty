@@ -6,6 +6,7 @@ import { best, cleared, configure, conquest, progress, save, settings } from "./
 import { formatTime, levels, type Level } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { hasRelief } from "./relief.ts";
+import { offerInstall } from "./install.ts";
 
 const scopeNames: Record<string,string> = { japan:"47都道府県", city:"今の市", pref:"市区町村", region:"地方" };
 function scopeLabel(scope: string, sizes: number[]) {
@@ -47,10 +48,10 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   const records = new Map(PREFECTURES.map(p => [p.code,cleared(year,"pref-"+p.code)]));
   const { prefectures, regions } = cities.length ? {
     prefectures:maps.pref.filter(key => records.get(key.slice(5))! >= 1).length,
-    regions:REGIONS.map(r => {
+    regions:REGIONS.map((r,i) => {
       const keys = r.prefCodes.flatMap(code => byPref.get("pref-"+code) ?? []);
       const count = keys.filter(key => done.has(key)).length;
-      return { name:r.name, count, total:keys.length, conquered:count === keys.length };
+      return { id:i+1, name:r.name, count, total:keys.length, conquered:count === keys.length };
     }).filter(r => r.total)
   } : conquest(year);
   root.innerHTML = `<main class="home"><header class="brand">${icon("map")}シクティ</header>
@@ -62,7 +63,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     <section class="settings">
     ${segment("level","難易度",levels,["EASY","NORMAL","HARD"])}<p class="description"></p>
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
-    <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li${r.conquered ? ' class="conquered"' : ""}><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span></li>`).join("")}</ul></section>
+    <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li><a${r.conquered ? ' class="conquered"' : ""} href="#/area/${year}/${r.id}"><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span>${icon("next")}</a></li>`).join("")}</ul></section>
     <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}国道：「<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>」を加工して作成。市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。合併の日付の一部：<a href="https://www.wikidata.org/">Wikidata</a>。一部の小さな島は省いています。</footer></main>`;
   const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
   const citySelect = root.querySelector<HTMLSelectElement>(".city-select")!;
@@ -143,5 +144,6 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     update();
   });
   update();
+  offerInstall(root.querySelector(".home")!,signal);
   return () => controller.abort();
 }
