@@ -1,0 +1,38 @@
+# 本番への出し方
+
+本番は VPS の Docker で動いている。
+
+## コンテナレジストリ
+
+```
+ghcr.io/torifo/shikuty-web   # Nginx（静的配信）
+ghcr.io/torifo/shikuty-api   # Rails API
+```
+
+## Web のビルド＆デプロイ
+
+VPS ではビルドしない。手元で amd64 向けに作り、レジストリを通さず VPS に直接送る。
+
+```bash
+docker build --platform linux/amd64 -t ghcr.io/torifo/shikuty-web:latest -t ghcr.io/torifo/shikuty-web:vX.Y.Z apps/web
+
+# 手元から送る。版のタグも一緒に送ると VPS に残り、戻すときはそのタグを latest に付け直して up する
+docker save ghcr.io/torifo/shikuty-web:latest ghcr.io/torifo/shikuty-web:vX.Y.Z | gzip | ssh <VPS> 'gunzip | docker load'
+
+# VPS の compose のフォルダーで入れ替える
+docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --pull never web
+```
+
+出す前の確認は、開発サーバーではなく `npm run build` したもの（`npm run preview`）で行う。CSS を縮める処理で値の書き方が変わるため。
+
+## インフラ構成
+
+```
+Internet
+  └── nginx-proxy + acme-companion (Let's Encrypt)
+        ├── shikuty-web  (Nginx 静的配信)
+        └── shikuty-api  (Rails API)
+              └── shikuty-db-prod (PostGIS 16-3.5)
+```
+
+API が返す TopoJSON は VPS の `/opt/shikuty/data/topojson/` に置き、API のコンテナに読み取り専用でつなぐ。

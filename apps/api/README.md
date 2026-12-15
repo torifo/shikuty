@@ -1,24 +1,51 @@
-# README
+# シクティの API
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+市区町村の一覧と TopoJSON を返す Rails 7.2 の API。いまの画面（`apps/web`）は使っていない。データは 2024年版の N03。
 
-Things you may want to cover:
+## 動かす
 
-* Ruby version
+リポジトリのいちばん上で PostGIS を立ててから、このフォルダーで動かす。
 
-* System dependencies
+```bash
+docker compose up -d        # PostGIS（port 54321）
+cd apps/api
+bundle install
+bin/rails db:setup
+bin/rails server            # → http://localhost:3000/api/v1/prefectures
+bundle exec rspec
+```
 
-* Configuration
+- 市区町村のデータと TopoJSON は `data-pipeline` の `make all` で作る（`scripts/01〜08`）。TopoJSON は `data-pipeline/data/output/topojson/` から読む
+- 本番の環境変数の名前は、いちばん上の `.env.example` にある
 
-* Database creation
+## エンドポイント
 
-* Database initialization
+```
+GET /api/v1/prefectures                 # 都道府県一覧
+GET /api/v1/prefectures/:code           # 都道府県詳細
 
-* How to run the test suite
+GET /api/v1/municipalities              # 市区町村一覧（?prefecture_code=XX）
+GET /api/v1/municipalities/:code        # 市区町村詳細
 
-* Services (job queues, cache servers, search engines, etc.)
+GET /api/v1/topojson/japan              # 全国TopoJSON
+GET /api/v1/topojson/prefectures        # 47都道府県TopoJSON
+GET /api/v1/topojson/prefectures/:code  # 都道府県別TopoJSON
+```
 
-* Deployment instructions
+## 表
 
-* ...
+```sql
+CREATE TABLE municipalities (
+  code              VARCHAR(6) PRIMARY KEY,  -- 市区町村コード（6桁）
+  prefecture_code   VARCHAR(2),
+  prefecture_name   VARCHAR(20),
+  municipality_name VARCHAR(40),
+  full_name         VARCHAR(80),             -- "東京都渋谷区" 形式
+  geom              GEOMETRY(MultiPolygon, 4326),  -- PostGIS
+  geom_simplified   GEOMETRY(MultiPolygon, 4326),
+  area_km2          DECIMAL,
+  elevation_min     INTEGER,
+  elevation_max     INTEGER,
+  elevation_mean    DECIMAL
+);
+```

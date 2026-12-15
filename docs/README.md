@@ -1,11 +1,5 @@
-# docs/ - 設計ドキュメント
+# docs/
 
-要件定義・技術設計・API仕様などプロジェクトの公式ドキュメントを格納する。
-
-## 構成予定
-
-- `requirements/` - 要件定義
-- `architecture/` - アーキテクチャ設計
-- `api-spec/` - Rails API仕様
-- `data-model/` - PostGIS テーブル設計
-- `frontend/` - UI/UX 設計・コンポーネント設計
+- [map-data.md](map-data.md)：地図・地形・湖・国道・「時代を追う」のデータの作り方
+- [deploy.md](deploy.md)：本番への出し方
+- [next-version-draft.md](next-version-draft.md)：次にやることと、分かっていて直していないこと
