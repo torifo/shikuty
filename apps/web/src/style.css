@@ -83,6 +83,7 @@ button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .time-entry:hover .icon,.time-link:hover .icon { translate:2px 0 }
 .description,.stats { font-size:14px; color:var(--sub) }
 .description { margin-top:10px }
+.description + fieldset { margin-top:24px }
 .launch { margin-top:24px; padding-top:18px; border-top:1px solid var(--line) }
 .stats { margin-bottom:10px; font-variant-numeric:tabular-nums }
 .actions,.result-sub { display:flex; gap:8px }
@@ -167,7 +168,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .back { width:46px; flex:none; padding:0; border-color:var(--clear); background:var(--clear) }
 .count { font:700 14px var(--body); color:var(--sub); font-variant-numeric:tabular-nums; white-space:nowrap }
 .clock,.result-time { font-variant-numeric:tabular-nums; font-weight:700 }
-.clock { display:inline-flex; align-items:center; padding:4px 10px; border-radius:var(--r); background:var(--coral-paper); color:var(--accent-ink); font-size:20px; line-height:1.3 }
+.clock { display:inline-flex; align-items:center; padding:4px 10px; border-radius:var(--r); background:color-mix(in srgb,var(--main) 10%,var(--card)); color:var(--main); font-size:20px; line-height:1.3 }
+.clock.limit { background:var(--coral-paper); color:var(--accent-ink) } /* 制限時間の残りだけ目立たせる */
 .clock::before { content:""; width:16px; height:16px; margin-right:5px; border:2px solid; border-radius:50%; box-sizing:border-box;
   background:linear-gradient(currentColor 0 0) 5px 2px/2px 5px no-repeat,linear-gradient(currentColor 0 0) 5px 5px/5px 2px no-repeat }
 .clock:not([aria-label="経過時間 0分0秒"]):has(> [data-char="0"] + [data-char="0"]:last-child) { animation:minute 420ms ease-in-out }
@@ -195,6 +197,18 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .card-name { font-size:14px; overflow-wrap:anywhere }
 .of { text-wrap:balance; font-size:12px; color:var(--sub); font-weight:500; overflow-wrap:anywhere }
 .empty { padding:8px 16px; font-size:14px }
+/* 1枚ずつ：出ている 1 枚と「パス」を並べる */
+.pass { flex:none; min-width:88px; margin-right:12px }
+.turn .tray-scroll { display:flex; align-items:center; justify-content:center }
+.turn .cards { width:auto; min-width:0; position:relative }
+.turn .piece-card { position:relative; z-index:1 }
+.turn .leaving,.turn .lifting,.turn .tucking { position:absolute } /* 抜けるピースは横に並べず、出ているピースに重ねる */
+.turn .lifting { z-index:2 }
+.turn .lifting,.turn .tucking { pointer-events:none } /* パスしたピースは、つまんでいる間は上、横へ抜けたら山の下へ */
+.turn .tucking { z-index:0 }
+/* 残りが 2 枚以上なら、出ているピースの後ろに山（重なったカードのふち）を描く */
+.turn[data-pile] .piece-card:not(.lifting,.tucking,.leaving) { --pile:5px 5px 0 -1px var(--card),5px 5px 0 0 var(--line),10px 10px 0 -1px var(--card),10px 10px 0 0 var(--line); box-shadow:var(--pile) }
+.turn[data-pile] .piece-card[aria-selected="true"]:not(.lifting,.tucking,.leaving) { box-shadow:inset 0 0 0 1px var(--accent),var(--pile) }
 .cards:not(:has(.piece-card:not([hidden]):not(:disabled))) { display:none }
 /* --low は、下の端まで地図になる画面の、画面の下の余白 */
 .look { --low:env(safe-area-inset-bottom) }
@@ -250,6 +264,11 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .cross::before,.cross::after { content:""; background:var(--main); position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:26px; height:2px }
 .cross::after { width:2px; height:26px }
 .hint-layer > g { animation:fade-out 250ms linear calc(var(--hint-duration) - 250ms) forwards }
+/* 範囲は 1 本の形を、画面の上で一定の太さのふちごと塗り、組ごと半透明にする（小さな島でも見え、重なりで境目が濃くならない） */
+.hint-near { opacity:.34 } .hint-far { opacity:.42 }
+.hint-near path,.hint-far path { stroke-width:10px; stroke-linejoin:round; vector-effect:non-scaling-stroke; animation:fade-in var(--trace) var(--steady) both }
+.hint-near path { fill:var(--accent); stroke:var(--accent) }
+.hint-far path { fill:var(--ink); stroke:var(--ink) }
 .hint-line { fill:var(--wash); stroke:var(--accent); stroke-width:4px; stroke-dasharray:1; animation:trace var(--trace) var(--steady) both,fade-out 250ms linear calc(var(--hint-duration) - 250ms) forwards }
 /* The rings group cancels map zoom. Alternate two circles for three waves, then draw the pin on top. */
 .rings circle:not(:last-child) { fill:none; stroke:var(--accent); vector-effect:non-scaling-stroke; stroke-width:2; animation:wave 640ms var(--wave-curve) 420ms both }
@@ -308,6 +327,9 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .tray-scroll { overflow:hidden auto; touch-action:pan-y }
   .cards { width:100%; height:auto; padding:14px 10px; display:grid; grid-template-columns:repeat(3,88px); justify-content:space-evenly; align-items:stretch; gap:9px 4px }
   .piece-card { height:auto; min-height:110px; touch-action:pan-y }
+  .turn .tray-scroll { flex-direction:column; justify-content:flex-start }
+  .turn .cards { grid-template-columns:88px }
+  .pass { margin:0 0 14px }
   .board.finished { grid-template-columns:minmax(0,1fr) }
   .play,.area { --low:env(safe-area-inset-bottom) }
   .area { grid-template:56px minmax(0,1fr) / minmax(0,1fr) calc(300px + env(safe-area-inset-right)) }
@@ -380,6 +402,7 @@ html[data-screen="play"]::view-transition-new(root) { animation:enter var(--page
 @keyframes enter { from { opacity:0; transform:scale(.96) } }
 @keyframes fade { from { opacity:0 } to { opacity:1 } }
 @keyframes fade-out { to { opacity:0 } }
+@keyframes fade-in { from { opacity:0 } }
 @media(prefers-reduced-motion:reduce) {
   :root { --card-exit:var(--fade) }
   *,*::before,*::after { transition:none !important; scroll-behavior:auto !important }

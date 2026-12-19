@@ -1,11 +1,14 @@
 import { formatTime } from "./rules.ts";
 
-export function clock(host: HTMLElement, initial: number, signal: AbortSignal) {
-  let elapsed = initial * 1000, start: number | null = null, timer = 0, last = "";
+// limit（秒）があれば残り時間を数え、0 になったら 1 回だけ up を呼ぶ。free(at) で at 秒からの経過時間に戻す
+export function clock(host: HTMLElement, initial: number, signal: AbortSignal, limit = 0, up = () => {}) {
+  let elapsed = initial * 1000, start: number | null = null, timer = 0, last = "", fired = false;
   host.setAttribute("role", "timer");
   const seconds = () => (elapsed + (start === null ? 0 : performance.now()-start))/1000;
   function render() {
-    const n = Math.floor(seconds()), time = formatTime(n);
+    const n = Math.floor(seconds()), shown = limit ? Math.max(0, limit - n) : n, time = formatTime(shown);
+    host.classList.toggle("limit", limit > 0);
+    if (limit && n >= limit && !fired) { fired = true; setTimeout(up); } // 呼ぶ側の準備が済んでから
     if (time !== last) {
       if (time.length !== last.length) host.replaceChildren();
       [...time].forEach((char, i) => {
@@ -22,7 +25,7 @@ export function clock(host: HTMLElement, initial: number, signal: AbortSignal) {
         if (track.children.length === 2) track.classList.add("roll");
         slot.dataset.char = char; slot.replaceChildren(track);
       });
-      host.setAttribute("aria-label", `経過時間 ${Math.floor(n/60)}分${n%60}秒`);
+      host.setAttribute("aria-label", `${limit ? "残り" : "経過"}時間 ${Math.floor(shown/60)}分${shown%60}秒`);
       last = time;
     }
   }
@@ -38,5 +41,5 @@ export function clock(host: HTMLElement, initial: number, signal: AbortSignal) {
   document.addEventListener("visibilitychange", visibility, {signal});
   signal.addEventListener("abort", stop, {once:true});
   visibility();
-  return { seconds, stop };
+  return { seconds, stop, free(at: number) { limit = 0; elapsed = at*1000; if (start !== null) start = performance.now(); last = ""; render(); } };
 }

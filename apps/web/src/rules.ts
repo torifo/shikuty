@@ -68,6 +68,26 @@ export function arrange(pieces: { id: string; yomi: string; center: Point }[], l
   return list.map(p => p.id);
 }
 
+// 抜いたピースのとなり。後ろに残っていれば後ろ、無ければ前。around（1枚ずつ）は後ろの端から先頭へ回る
+export function neighbor(order: readonly string[], id: string, left: ReadonlySet<string>, around = false) {
+  const i = order.indexOf(id), before = order.slice(0, Math.max(i, 0));
+  return [...order.slice(i + 1), ...(around ? before : before.reverse())].find(key => key !== id && left.has(key));
+}
+
+// NORMAL のヒント：正解（i）ととなり。となりが少ない（離島など）ときは、近い順に足して min 個にする。返すのはピースの番号
+export function nearArea(centers: readonly Point[], near: readonly number[][], i: number, min = 4) {
+  const area = new Set([i, ...(near[i] ?? [])]);
+  for (const j of byDistance(centers, centers[i])) { if (area.size >= min) break; area.add(j); }
+  return [...area];
+}
+// HARD のヒント：「ここではない」所。正解のとなりの 1 つを中心に、正解を除いた遠い側の半分（全体の半分の数）。中心が正解だと答えが分かるため、となりをずらして選ぶ
+export function farArea(centers: readonly Point[], near: readonly number[][], i: number, random = Math.random) {
+  const pool = near[i]?.length ? near[i] : [i], rest = byDistance(centers, centers[pool[Math.floor(random() * pool.length)]]).filter(j => j !== i);
+  return rest.slice(rest.length - Math.floor(centers.length / 2));
+}
+const byDistance = (centers: readonly Point[], [x, y]: Point) =>
+  centers.map((_, j) => j).sort((a, b) => Math.hypot(centers[a][0] - x, centers[a][1] - y) - Math.hypot(centers[b][0] - x, centers[b][1] - y));
+
 export function placement(mode: "drag" | "tap", level: Level, delta: Point, shortSide: number, inside: boolean, onMap: boolean) {
   if (!onMap) return "cancel";
   const distance = Math.hypot(...delta);

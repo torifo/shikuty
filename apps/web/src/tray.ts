@@ -1,5 +1,5 @@
 import { mapName, pieceName, prefNote, type Piece } from "./maps.ts";
-import { milliseconds, reading, type Level, type Point } from "./rules.ts";
+import { milliseconds, neighbor, reading, type Level, type Point } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
 
 const sideTray = "(min-width:768px), (orientation:landscape) and (max-height:500px)";
@@ -11,9 +11,12 @@ interface Actions {
 // away は盤面にある（はまった・置きっぱなし）ピースの ID。トレイのカードは消さず隠すので、戻すと元の位置に出る
 export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, map: string, level: Level, kana: boolean, actions: Actions, signal: AbortSignal) {
   const byId = new Map(pieces.map(p => [p.id,p]));
-  host.innerHTML = '<div class="filters"></div><div class="tray-scroll"><div class="cards" role="listbox" aria-label="ピース"></div><p class="empty" hidden></p></div>';
+  host.innerHTML = '<div class="filters"></div><div class="tray-scroll"><div class="cards" role="listbox" aria-label="ピース"></div><button class="pass" hidden>パス</button><p class="empty" hidden></p></div>';
   const filters = host.querySelector<HTMLElement>(".filters")!, list = host.querySelector<HTMLElement>(".cards")!;
-  let query = "", pref = "", selected: string | null = null, active = "";
+  const order = pieces.map(p => p.id), pass = host.querySelector<HTMLButtonElement>(".pass")!;
+  // turn は「1枚ずつ」。トレイには offer の 1 枚だけを出し、置くかパスする
+  let query = "", pref = "", selected: string | null = null, active = "", turn = false, offer = "";
+  const exits = new Map<string,() => void>(); // パスで山へ戻している途中のカードと、その片付け
   let search: HTMLInputElement | undefined, select: HTMLSelectElement | undefined;
   if (pieces.length > 60 && level !== "hard") {
     search = document.createElement("input"); search.type = "search"; search.placeholder = "名前で探す";
@@ -52,7 +55,8 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     for (const [id,el] of names) el.textContent = value ? byId.get(id)!.yomi : byId.get(id)!.name;
   }
   setKana(kana);
-  const visible = () => [...buttons.keys()].filter(id => !away.has(id) && !buttons.get(id)!.hidden);
+  const visible = () => [...buttons.keys()].filter(id => !away.has(id) && !buttons.get(id)!.hidden && !exits.has(id));
+  const left = () => new Set(order.filter(id => !away.has(id)));
   const leaving = new Map<string,number>();
   function sync() {
     const ids = visible();
@@ -65,11 +69,14 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     empty.textContent = away.size === pieces.length ? "残りは地図の上にあります" : "見つかりません。よみがなでも探せます";
   }
   function choose(id: string | null, keyboard = false) {
+    if (id) exits.get(id)?.(); // 山へ戻している途中のカードをまた出すときは、先に動きを片付ける
     selected = id; if (id) active = id;
-    sync(); actions.select(id, keyboard);
+    if (turn && id && id !== offer) { offer = id; filter(); } else sync();
+    actions.select(id, keyboard);
   }
   function filter() {
-    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || !id.startsWith(pref) || !keys.get(id)!.includes(query);
+    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || (turn ? id !== offer && !leaving.has(id) && !tucked.has(id) : !id.startsWith(pref) || !keys.get(id)!.includes(query));
+    filters.hidden = turn; pass.hidden = !turn || !offer; pass.disabled = left().size < 2 || passing; host.toggleAttribute("data-pile", left().size > 1);
     if (selected && buttons.get(selected)?.hidden) choose(null);
     else sync();
   }
@@ -87,7 +94,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   list.addEventListener("click", e => {
     const id = card(e.target)?.dataset.id;
     if (!id || away.has(id) || (suppress && e.detail !== 0)) return;
-    choose(id === selected ? null : id, e.detail === 0);
+    choose(turn || id !== selected ? id : null, e.detail === 0); // 1枚ずつのときは、押しても選んだまま
   }, {signal});
   list.addEventListener("keydown", e => {
     const id = card(e.target)?.dataset.id;
@@ -128,23 +135,64 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     }
   }
   window.addEventListener("pointerup",release,{signal}); window.addEventListener("pointercancel",release,{signal});
+  // 1枚ずつの山。紙のピースらしく、透明にせず重なりで入れ替える（手元のスキル card-rotate の奥行きと、jai-gw の astra の見直し）。
+  // 次のピースは最初から今のピースの真下にある。パスは今のピースをつまんで左へ抜き、山の下へ差し込む。下にあったピースは少し持ち上がって落ち着く
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), tucked = new Set<string>();
+  const pose = (x: number, y: number, tilt: number, turn: number, size: number) => `perspective(600px) translate(${x}px,${y}px) rotateX(${tilt}deg) rotate(${turn}deg) scale(${size})`;
+  const shade = (y: number, blur: number, alpha: number) => `drop-shadow(0 ${y}px ${blur}px rgb(45 35 20 / ${alpha}))`;
+  let passing = false;
+  function draw(id: string) {
+    if (!still.matches) buttons.get(id)?.animate([{transform:pose(0,0,0,0,1)},{transform:pose(0,0,0,0,1),offset:.25},
+      {transform:pose(0,-3,-4,0,1.02),filter:shade(5,6,.16),offset:.65},{transform:pose(0,0,0,0,1)}],{duration:440,easing:"cubic-bezier(.25,.65,.3,1)"});
+  }
+  pass.addEventListener("click", () => {
+    const prev = offer, next = neighbor(order,prev,left(),true), card = buttons.get(prev);
+    if (!next || passing) return;
+    if (still.matches || !card) { choose(next); return; }
+    passing = true; tucked.add(prev); card.classList.add("lifting");
+    const tuck = card.animate([
+      {transform:pose(0,0,0,0,1),filter:shade(1,1,.16),easing:"cubic-bezier(.3,0,.35,1)"},
+      {transform:pose(-6,-6,-5,-2,1.03),filter:shade(8,10,.22),offset:.2,easing:"cubic-bezier(.3,0,.35,1)"},
+      {transform:pose(-74,-2,4,-5,1.02),filter:shade(8,10,.2),offset:.56,easing:"cubic-bezier(.25,.65,.3,1)"},
+      {transform:pose(10,10,0,0,.99),filter:shade(1,1,.1)}],{duration:360,fill:"forwards"});
+    const timer = window.setTimeout(() => card.classList.replace("lifting","tucking"), 200); // 横へ抜けきったところで、山の下側へ回す
+    const settle = () => {
+      if (!exits.delete(prev)) return;
+      clearTimeout(timer); passing = false; tucked.delete(prev); card.classList.remove("lifting","tucking"); tuck.cancel(); if (!signal.aborted) filter();
+    };
+    exits.set(prev,settle); choose(next); draw(next);
+    void tuck.finished.then(settle,() => {});
+  }, {signal});
   const removalDuration = milliseconds(getComputedStyle(host).getPropertyValue("--card-exit"));
   signal.addEventListener("abort", () => leaving.forEach(clearTimeout), {once:true});
   filter();
-  return { choose, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first(all = false) { if (all) widen(); return visible()[0]; }, focus,
+  return { choose, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first(all = false) { if (all) widen(); const ids = visible(); return ids.includes(active) ? active : ids[0]; }, focus,
+    // 1枚ずつに切り替えると、選んでいる・見ているピースから順に出す
+    setTurn(on: boolean) {
+      for (const settle of [...exits.values()]) settle();
+      turn = on; host.classList.toggle("turn", on);
+      const l = left(); offer = [selected, active].find(id => id && l.has(id)) ?? order.find(id => l.has(id)) ?? "";
+      filter(); if (on && offer) choose(offer);
+      if (!on && !visible().length) widen();
+      if (active) buttons.get(active)?.scrollIntoView({block:"nearest",inline:"nearest"});
+    },
     give(id: string) {
       const b = buttons.get(id)!; clearTimeout(leaving.get(id)); leaving.delete(id);
-      b.classList.remove("leaving"); b.disabled = false; filter();
+      b.classList.remove("leaving"); b.disabled = false;
+      if (turn && !offer) { offer = id; filter(); choose(id); } else filter();
     },
     // play.ts が先に away へ入れてから呼ぶ。置きっぱなしのときは次のカードへ進めない
     take(id: string, advance: boolean) {
       const b = buttons.get(id)!; b.disabled = true; b.classList.add("leaving");
-      const remaining = new Set(visible());
-      const next = advance ? pieces.slice(pieces.findIndex(p => p.id === id)+1).find(p => remaining.has(p.id)) : undefined;
-      if (!remaining.size) widen();
-      choose(advance ? next?.id ?? visible()[0] ?? null : null);
-      if (active) buttons.get(active)?.scrollIntoView({block:"nearest",inline:"nearest"});
       leaving.set(id,window.setTimeout(() => { leaving.delete(id); b.classList.remove("leaving"); b.hidden = true; },removalDuration));
+      if (!turn && !visible().length) widen();
+      // 抜いたカードのとなりに留まる（置きっぱなしでも先頭へ戻さない）。1枚ずつのときは次のピースを出す
+      const next = turn ? neighbor(order,id,left(),true) : neighbor(order,id,new Set(visible()));
+      if (next) active = next;
+      if (turn && !next) { offer = ""; filter(); }
+      choose(advance || turn ? next ?? null : null);
+      if (turn && next) draw(next);
+      if (active) buttons.get(active)?.scrollIntoView({block:"nearest",inline:"nearest"});
     }
   };
 }

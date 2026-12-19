@@ -2,7 +2,7 @@ import { cityIds, counts, isCity, mapName, openMap, regionId, validMap, validYea
 import { mapView, type MapView } from "./map-view.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
-import { best, cleared, configure, conquest, progress, save, settings } from "./store.ts";
+import { best, cleared, configure, conquest, LIMITS, progress, save, settings } from "./store.ts";
 import { formatTime, levels, type Level } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { hasRelief } from "./relief.ts";
@@ -41,7 +41,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   }
   const savedMap = isCity(s.map) && !cities.length ? cityPref(s.map) : s.map;
   let id = scopes.includes(savedMap.split("-")[0]) && validMap(year,savedMap) ? savedMap : firstCity(savedMap) ?? maps[scopes[0]][0];
-  let level = s.level, scope = id.split("-")[0];
+  let level = s.level, limit = String(s.limit), scope = id.split("-")[0];
   let pref = isCity(id) ? cityPref(id) : scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
   let region = scope === "region" ? id : regionId(pref.slice(5));
   let city = isCity(id) ? id : firstCity(pref) ?? cities[0];
@@ -62,6 +62,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     <section class="atlas"><div class="home-map map-host"></div><div class="atlas-caption"><strong>制覇</strong>${cities.length ? `<span>今の市 <b>${done.size}</b> / ${cities.length}</span><span>都道府県 <b>${prefectures}</b> / ${maps.pref.length}</span>` : `<span>都道府県 <b>${prefectures}</b> / 47</span><span>地方 <b>${regions.filter(r => r.conquered).length}</b> / 8</span>`}</div><select class="map-select" aria-label="遊ぶ地図"></select><select class="map-select city-select" aria-label="今の市区町村" hidden></select></section>
     <section class="settings">
     ${segment("level","難易度",levels,["EASY","NORMAL","HARD"])}<p class="description"></p>
+    ${segment("limit","制限時間",LIMITS.map(String),LIMITS.map(m => m ? m+"分" : "なし"))}
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
     <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li><a${r.conquered ? ' class="conquered"' : ""} href="#/area/${year}/${r.id}"><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span>${icon("next")}</a></li>`).join("")}</ul></section>
     <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}国道：「<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>」を加工して作成。市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。合併の日付の一部：<a href="https://www.wikidata.org/">Wikidata</a>。一部の小さな島は省いています。</footer></main>`;
@@ -69,7 +70,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   const citySelect = root.querySelector<HTMLSelectElement>(".city-select")!;
   let view: MapView | undefined;
   function update() {
-    for (const [name, values, value] of [["scope",scopes,scope],["level",levels,level]] as const) {
+    for (const [name, values, value] of [["scope",scopes,scope],["level",levels,level],["limit",LIMITS.map(String),limit]] as const) {
       const group = root.querySelector<HTMLElement>(`[data-group="${name}"]`)!;
       group.style.setProperty("--index", String((values as string[]).indexOf(value)));
       group.querySelector<HTMLInputElement>(`[value="${value}"]`)!.checked = true;
@@ -100,7 +101,8 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     const saved = progress(year, id, level), record = best(year, id, level);
     root.querySelector(".stats")!.textContent = record !== null ? "自己ベスト "+formatTime(record) : "";
     start.href = "#/play/"+year+"/"+id+"/"+level;
-    const detail = saved ? `つづき ${saved.placed.length} / ${size[id]}` : `${size[id]}ピース`;
+    const rest = saved?.limit && !saved.extra ? "・残り "+formatTime(Math.max(0,saved.limit-Math.floor(saved.seconds))) : "";
+    const detail = saved ? `つづき ${saved.placed.length} / ${size[id]}${rest}` : `${size[id]}ピース`;
     start.innerHTML = `<span>${mapName(id).replace(/地方$/, "")}<small>${detail}</small></span>${icon("arrow")}`;
     root.querySelector<HTMLButtonElement>(".reset")!.hidden = !saved;
     root.querySelector<HTMLAnchorElement>(".look-link")!.href = "#/look/"+year+"/"+id;
@@ -123,6 +125,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     if (el === citySelect) setMap(citySelect.value);
     if (!(el instanceof HTMLInputElement)) return;
     if (el.name === "level") { level = el.value as Level; setMap(id); return; }
+    if (el.name === "limit") { limit = el.value; configure({limit:Number(limit)}); update(); return; }
     if (el.value === "city") setMap(cityPref(city) === pref ? city : firstCity(pref) ?? cities[0]);
     else {
       const key = el.value === "pref" ? pref : el.value === "region" ? region : "japan";

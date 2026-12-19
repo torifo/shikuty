@@ -3,8 +3,11 @@ import { LEGACY_YEAR } from "./maps.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
 
-export interface Progress { order: string[]; placed: string[]; loose: Record<string, Point>; seconds: number; hints: number }
-interface Settings { year: string; map: string; level: Level; kana: boolean; introduced: boolean }
+// limit は制限時間（秒）、extra は時間切れのあとも続けた印
+export interface Progress { order: string[]; placed: string[]; loose: Record<string, Point>; seconds: number; hints: number; limit?: number; extra?: true }
+// limit は制限時間（分、0 はなし）。turn は「1枚ずつ」（ピースを 1 枚ずつ出す遊び方）
+interface Settings { year: string; map: string; level: Level; kana: boolean; introduced: boolean; limit: number; turn: boolean }
+export const LIMITS = [0, 5, 10, 20, 30];
 const fallback = new Map<string, string>();
 // 記録・途中の保存は年ごと（shikuty:<年>:…）。設定は年をまたいで共通で、年を持たなかった頃の 2026 の設定も読む
 const SETTINGS = "shikuty:settings", LEGACY_SETTINGS = "shikuty:" + LEGACY_YEAR + ":settings";
@@ -28,7 +31,7 @@ export function settings(): Settings {
   const s = (read(SETTINGS) ?? read(LEGACY_SETTINGS)) as Partial<Settings> | null;
   return { year: typeof s?.year === "string" ? s.year : "",
     map: typeof s?.map === "string" ? s.map : "japan", level: levels.includes(s?.level as Level) ? s!.level! : "normal",
-    kana: s?.kana === true, introduced: s?.introduced === true };
+    kana: s?.kana === true, introduced: s?.introduced === true, limit: LIMITS.includes(s?.limit as number) ? s!.limit! : 0, turn: s?.turn === true };
 }
 export function configure(change: Partial<Settings>) { write(SETTINGS, { ...settings(), ...change }); }
 const integer = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
@@ -42,7 +45,8 @@ export function progress(year: string, map: string, level: Level, ids?: string[]
     || p.placed.length >= order.size || (ids && (ids.length !== order.size || !ids.every(id => order.has(id))))) return null;
   const loose = cleanLoose(p.loose, order, p.placed, view);
   if (!p.placed.length && !Object.keys(loose).length) { save(year, map, level, null); return null; }
-  return { order: p.order, placed: p.placed, loose, seconds: p.seconds, hints: p.hints };
+  return { order: p.order, placed: p.placed, loose, seconds: p.seconds, hints: p.hints,
+    ...(integer(p.limit) && p.limit! > 0 && { limit: p.limit }), ...(p.extra === true && { extra: true as const }) };
 }
 export function save(year: string, map: string, level: Level, p: Progress | null) {
   write(slot(year, `game:${map}:${level}`), p && (p.placed.length || Object.keys(p.loose).length) ? p : null);

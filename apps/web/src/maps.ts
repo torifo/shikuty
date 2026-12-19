@@ -107,7 +107,7 @@ export function decodeMap(topo: MapFile, id: string) {
     // 地方の地図の県境
     borders: path(mesh(topo, collection, (a,b) => a !== b && id.startsWith("region-") && prefOf(a) !== prefOf(b))) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",
-    neighbors: id === "japan" ? neighbors(collection.geometries) : [] };
+    neighbors: neighbors(collection.geometries) }; // 全国は「となりの県」、どの地図もヒントの範囲に使う
 }
 export type MapData = Awaited<ReturnType<typeof loadMap>>;
 export type Piece = MapData["pieces"][number];

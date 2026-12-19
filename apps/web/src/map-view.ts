@@ -249,10 +249,15 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     looseTexts.get(id)?.text.el.remove(); looseTexts.delete(id); labelLayout();
   }
   function clearHint() { window.clearTimeout(hintTimer); hintLayer.replaceChildren(); }
+  // 下のボタンの列の上端（地図の中の縦の位置）。道具が 2 段になっても、その上に寄せる
+  function room() {
+    const tops = [...host.querySelectorAll<HTMLElement>(".map-tools,.zoom-tools")].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().top);
+    return tops.length ? Math.min(...tops) - canvas.getBoundingClientRect().top - 8 : height - 66;
+  }
   function hint(p: Piece) {
     clearHint();
     const [x,y] = screen(p.center), small = Math.min(p.width,p.height);
-    const covered = () => screen(p.center)[1] > height-66; // 下のボタンの列に隠れる所
+    const bottom = room(), covered = () => screen(p.center)[1] > bottom; // 下のボタンの列に隠れる所
     if (x < 14 || y < 14 || x > width-14 || covered() || small*scale()<28)
       centerOn(Math.min(most, Math.max(transform.k, 32/(fit*small))), p.center);
     for (let i = 0; i < 3 && covered(); i++) centerOn(transform.k*1.6, p.center); // 端で動かせないときは拡大する
@@ -262,6 +267,22 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     for (let i=0; i<3; i++) svg("circle", rings, { r: 6 });
     hintTimer = window.setTimeout(clearHint, hintDuration);
   }
+  // 難易度ごとのヒント：NORMAL は正解のあたりの範囲を光らせ、HARD は「ここではない」所を暗くする
+  function area(ps: Piece[], far: boolean) {
+    clearHint();
+    if (far) surface.call(behavior.transform, overview);
+    else {
+      const l = Math.min(...ps.map(p => p.left)), t = Math.min(...ps.map(p => p.top));
+      const r = Math.max(...ps.map(p => p.left+p.width)), b = Math.max(...ps.map(p => p.top+p.height));
+      const [x0,y0] = screen([l,t]), [x1,y1] = screen([r,b]), bottom = room();
+      const middle: Point = [(l+r)/2,(t+b)/2];
+      if (x0 < 0 || y0 < 0 || x1 > width || y1 > bottom) centerOn(Math.min(transform.k, .85*Math.min(width/((r-l)*fit), bottom/((b-t)*fit))), middle);
+      for (let i = 0; i < 3 && screen(middle)[1] > bottom; i++) centerOn(transform.k*1.6, middle); // 地図の端で動かせないときは拡大する（ピンポイントと同じ）
+    }
+    // 1 本の形にまとめて塗る（重なりが濃くなって HARD の境目が透けないように）
+    svg("path", svg("g", hintLayer, { class: far ? "hint-far" : "hint-near" }), { d: ps.map(p => p.d).join("") });
+    hintTimer = window.setTimeout(clearHint, hintDuration);
+  }
   signal.addEventListener("abort", () => {
     clearHint(); observer.disconnect(); behavior.on("start zoom end", null); surface.interrupt().on(".zoom", null);
     if (mousePan) { select(window).on("mousemove.zoom mouseup.zoom", null); dragEnable(window, false); }
@@ -269,7 +290,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   return { canvas, nodes, show, setLoose, dropLoose, labelLayout,
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); labelLayout(); },
-    selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, clearHint, magnify, screen, local, scale,
+    selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, area, clearHint, magnify, screen, local, scale,
     showAll() { if (level === "hard") void showRoads(data, roads, signal); borders.style.display = ""; world.append(lake); surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
     unite(on: boolean) {
       united = on; canvas.classList.toggle("united",on); labelLayout();

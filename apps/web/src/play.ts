@@ -1,7 +1,7 @@
 import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, prefNote, type MapData, type Piece } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
-import { arrange, contains, direction, formatTime, milliseconds, placement, type Level, type Point } from "./rules.ts";
+import { arrange, contains, direction, farArea, formatTime, milliseconds, nearArea, placement, type Level, type Point } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { clock } from "./clock.ts";
 import { tray } from "./tray.ts";
@@ -19,19 +19,20 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
   openMap(host,year,id,signal,ready);
   function ready(data: MapData) {
     const pieces = new Map(data.pieces.map(p => [p.id,p]));
-    const state: Progress = progress(year,id,level,[...pieces.keys()],data.view) ?? { order:arrange(data.pieces,level),placed:[],loose:{},seconds:0,hints:0 };
+    const state: Progress = progress(year,id,level,[...pieces.keys()],data.view) ?? { order:arrange(data.pieces,level),placed:[],loose:{},seconds:0,hints:0,...(settings().limit && {limit:settings().limit*60}) };
     // away は盤面にあるピース（はまった・置きっぱなし）。loose は置きっぱなしのピースの中心（データ座標）
     const placed = new Set(state.placed), loose = state.loose, away = new Set([...placed,...Object.keys(loose)]);
     const ordered = state.order.map(key => pieces.get(key)!);
     const view = mapView(host,data,"play",signal,level);
-    const time = clock(root.querySelector(".clock")!,state.seconds,signal);
-    let {kana,introduced} = settings(), tutorial = !introduced && !away.size;
+    const time = clock(root.querySelector(".clock")!,state.seconds,signal,state.extra ? 0 : state.limit ?? 0,()=>timeUp());
+    let {kana,introduced,turn} = settings(), tutorial = !introduced && !away.size;
     const messageDuration = milliseconds(getComputedStyle(host).getPropertyValue("--message-duration"));
     let touched = away.size > 0; // 何も置いていないうちは保存しない（別のタブで進めた分を消さない）
     let done = false, selected: string | null = null, messageTimer = 0;
     const tries = new Map<string,number>();
-    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button><button class="turn-toggle">1枚ずつ</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
       <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所に置いてください。タップでも置けます</p></div><i class="cross" hidden></i>`);
+    const tools = host.querySelector<HTMLElement>(".map-tools")!, turnButton = host.querySelector<HTMLButtonElement>(".turn-toggle")!;
     const kanaButton = host.querySelector<HTMLButtonElement>(".kana")!, tidyButton = host.querySelector<HTMLButtonElement>(".tidy")!, toast = host.querySelector<HTMLElement>(".toast")!,
       intro = host.querySelector<HTMLElement>(".tutorial")!, cross = host.querySelector<HTMLElement>(".cross")!;
     const ghost = document.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -98,7 +99,8 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       }
     },signal);
     function updateKana() { view.setKana(kana); cards.setKana(kana); kanaButton.setAttribute("aria-pressed",String(kana)); }
-    count(); updateKana();
+    function updateTurn() { cards.setTurn(turn); turnButton.setAttribute("aria-pressed",String(turn)); }
+    count(); updateKana(); if (turn) updateTurn(); else turnButton.setAttribute("aria-pressed","false");
     persist = () => {
       if (done || !touched) return;
       state.seconds = time.seconds(); state.placed = [...placed]; save(year,id,level,state);
@@ -109,14 +111,20 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     }
     function hint(manual: boolean, key = selected ?? cards.first() ?? Object.keys(loose)[0] ?? cards.first(true)) {
       if (!key || done) return;
-      if (key in loose) view.hint(pieces.get(key)!);
+      // EASY・はじめての案内・2 回外したときはピンポイント。NORMAL は正解のあたり、HARD は「ここではない」所
+      const p = pieces.get(key)!, i = data.pieces.indexOf(p), centers = data.pieces.map(q => q.center);
+      const pin = tutorial || !manual || level === "easy";
+      const area = pin ? [] : (level === "normal" ? nearArea(centers,data.neighbors,i) : farArea(centers,data.neighbors,i)).map(j => data.pieces[j]);
+      const show = () => area.length ? view.area(area,level === "hard") : view.hint(p); // 1 ピースの地図ではピンポイント
+      // 2 回外したときの自動のヒントは置きっぱなしのピースの場所。1枚ずつで次のピースを選んだままだと、光った所をタップして別のピースを置いてしまうので外す
+      if (key in loose) { if (!manual && selected !== key) { selectLoose(null); cards.deselect(); } show(); }
       else {
         const selectionShowsHint = tutorial && key !== selected;
         cards.choose(key);
-        if (!selectionShowsHint) view.hint(pieces.get(key)!);
+        if (!selectionShowsHint) show();
       }
       if (manual) { state.hints++; persist(); }
-      if (!tutorial) message("光っている場所を見てください");
+      if (!tutorial) message(!area.length ? "光っている場所を見てください" : level === "normal" ? "光っている範囲のどこかです" : "暗い所ではありません");
     }
     function selectLoose(key: string | null) {
       selected = key; view.selectLoose(key);
@@ -126,12 +134,13 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     }
     // 置きっぱなしのピースをトレイへ戻す。保存と「片付ける」の表示は呼び出し側で更新する
     function bench(key: string) {
+      if (selected === key) selectLoose(null); // 先に外す（1枚ずつのときは戻したピースを選び直すため）
       delete loose[key]; view.dropLoose(key); away.delete(key); cards.give(key);
-      if (selected === key) selectLoose(null);
     }
     function loosened() { touched = true; tidyButton.hidden = !Object.keys(loose).length; persist(); }
     function attempt(p: Piece, point: Point, mode: "tap" | "drag", onMap = true) {
       if (done || placed.has(p.id)) return;
+      if (state.limit && !state.extra && time.seconds() >= state.limit) { timeUp(); return; } // 時計の描き直しを待たず、締め切りのあとは置かせない
       const at = view.local(point), target = view.screen(p.center), wasLoose = p.id in loose;
       const delta: Point = [target[0]-point[0],target[1]-point[1]];
       const result = placement(mode,level,delta,Math.min(p.width,p.height)*view.scale(),mode === "tap" && contains(p.polygons,at),onMap);
@@ -214,6 +223,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       if (e.key === "Enter") { e.preventDefault(); const p = pieces.get(selected)!; attempt(p,cursor,"tap"); if (p.id in loose) selectLoose(p.id); }
     },{signal});
     kanaButton.addEventListener("click",()=> { kana = !kana; configure({kana}); updateKana(); },{signal});
+    turnButton.addEventListener("click",()=> { turn = !turn; configure({turn}); updateTurn(); },{signal});
     tidyButton.addEventListener("click",()=> { for (const key of Object.keys(loose)) bench(key); loosened(); },{signal});
     host.querySelector(".hint")!.addEventListener("click",()=>hint(true),{signal});
     document.addEventListener("visibilitychange",()=> { if (document.hidden) persist(); },{signal});
@@ -223,6 +233,22 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       const largest = data.pieces.reduce((a,b) => a.area >= b.area ? a : b);
       intro.hidden = false; cards.choose(largest.id); cards.scrollTo(largest.id);
     } else if (!away.size && (data.frame[2] < data.view[0] || data.frame[3] < data.view[1])) message("離島は「全体」で見えます");
+    // 時間切れ。続けると経過時間に切り替えて最後まで測り、やめると途中の記録を消す
+    function timeUp() {
+      if (done || signal.aborted) return;
+      persist(); done = true; cross.hidden = true; side.hidden = true; tools.hidden = true; view.clearHint();
+      const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
+      board.insertAdjacentHTML("beforeend",`<section class="result timeup"><div role="status" aria-live="polite"><h2 tabindex="-1">時間切れ</h2><p class="result-time">${placed.size} / ${pieces.size}</p><p>${state.limit!/60}分で置けた数</p></div>
+        <button class="primary next">このまま続ける</button><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
+      const sheet = board.querySelector<HTMLElement>(".timeup")!, end = () => save(year,id,level,null);
+      sheet.querySelector("h2")!.focus({preventScroll:true});
+      sheet.querySelector(".again")!.addEventListener("click",()=> { end(); restart(); },{signal});
+      sheet.querySelector("a")!.addEventListener("click",end,{signal});
+      sheet.querySelector(".next")!.addEventListener("click",()=> {
+        state.extra = true; time.free(state.limit!); done = false; sheet.remove(); board.classList.remove("finished"); // 時間切れの画面を見ていた間は数えない
+        side.hidden = false; tools.hidden = false; persist(); view.canvas.focus();
+      },{signal});
+    }
     function complete() {
       done = true; time.stop(); state.seconds = Math.floor(time.seconds());
       const record = best(year,id,level), improved = finish(year,id,level,state.seconds);
@@ -234,7 +260,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (isCity(id)) {
         sheet.querySelector("h2")!.insertAdjacentHTML("afterend",`<p class="result-origin">${year}年の ${pieces.size} 市町村</p>`);

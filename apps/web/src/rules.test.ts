@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { geoPath } from "d3";
 import { feature, neighbors } from "topojson-client";
-import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, formatTime, milliseconds, placement, reading, shape, type Polygon } from "./rules.ts";
+import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, type Point, type Polygon } from "./rules.ts";
 import { cropCity, decodeMap } from "./maps.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
 import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
@@ -58,13 +58,41 @@ test("トレイの並べ替えは元の配列と ID を保つ", () => {
   assert.deepEqual(pieces.map(p => p.id),["a","b","c"]);
 });
 
+test("抜いたピースのとなりは後ろ、無ければ前。1枚ずつのときは先頭へ回る", () => {
+  const order = ["a","b","c","d","e"];
+  assert.equal(neighbor(order,"b",new Set(["a","c","e"])),"c");
+  assert.equal(neighbor(order,"e",new Set(["a","c"])),"c"); // いちばん後ろを抜いても先頭へ飛ばない
+  assert.equal(neighbor(order,"e",new Set(["a","c"]),true),"a");
+  assert.equal(neighbor(order,"b",new Set(["b","d"]),true),"d");
+  assert.equal(neighbor(order,"c",new Set(["c"])),undefined);
+  assert.equal(neighbor(order,"c",new Set(["c"]),true),undefined);
+});
+
+test("ヒントの範囲：NORMAL は正解ととなり、HARD は正解を含まない遠い側の半分", () => {
+  // 0-1-2-3-4 が東西に並び、5 は 4 の先の離島（となりなし）
+  const centers: Point[] = [[0,0],[1,0],[2,0],[3,0],[4,0],[9,0]], near = [[1],[0,2],[1,3],[2,4],[3],[]];
+  assert.deepEqual(nearArea(centers,near,2).sort(),[0,1,2,3]); // となり 2 つ＋近い順に足して 4 つ
+  assert.deepEqual(nearArea(centers,near,2,3).sort(),[1,2,3]);
+  assert.deepEqual(nearArea(centers,near,5,2).sort(),[4,5]); // 離島は近いピースを足す
+  for (const i of [0,2,5]) for (const r of [0,.5,.99]) {
+    const far = farArea(centers,near,i,() => r);
+    assert.ok(!far.includes(i)); assert.ok(far.length >= 2 && far.length <= 3);
+  }
+  assert.deepEqual(farArea(centers,near,0,() => 0).sort(),[3,4,5]); // となり 1 を中心に、遠い側の半分
+  assert.deepEqual(farArea([[0,0],[1,0]],[[1],[0]],0,() => 0),[1]); // 2 ピースの「今の市」でも空にしない
+  assert.deepEqual(farArea([[0,0],[2,0],[1,0]],[[2],[2],[0,1]],0,() => 0),[1]);
+  assert.deepEqual(farArea([[0,0]],[[]],0),[]);
+});
+
 test("年・地図・難易度ごとに再開し、完成後は最短の記録を残す", () => {
   const values = new Map<string,string>();
   Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
     setItem:(k:string,v:string)=>values.set(k,v), getItem:(k:string)=>values.get(k) ?? null, removeItem:(k:string)=>values.delete(k)
   }});
   const Y = "2026", map = "pref-06", level = "hard", game = {order:["b","a","c"],placed:["a"],loose:{b:[1,2]},seconds:62.375,hints:2};
-  assert.deepEqual(settings(),{year:"",map:"japan",level:"normal",kana:false,introduced:false});
+  assert.deepEqual(settings(),{year:"",map:"japan",level:"normal",kana:false,introduced:false,limit:0,turn:false});
+  configure({limit:10,turn:true}); assert.deepEqual([settings().limit,settings().turn],[10,true]);
+  configure({limit:7 as 10}); assert.equal(settings().limit,0);
   configure({level:"easy"}); assert.equal(settings().level,"easy");
   configure({map,level,kana:true}); assert.equal(settings().kana,true);
   save(Y,map,level,game); assert.deepEqual(progress(Y,map,level,["a","b","c"]),game);
@@ -75,6 +103,10 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   values.set(gameKey,JSON.stringify(empty));
   assert.equal(progress(Y,map,level),null); assert.equal(values.has(gameKey),false);
   save(Y,map,level,{...game,placed:[]}); assert.equal(progress(Y,map,level)?.placed.length,0);
+  // 制限時間（秒）と、時間切れのあとも続けた印を保つ。おかしな値は捨てる
+  const timed = {...game,limit:300,extra:true};
+  save(Y,map,level,timed); assert.deepEqual(progress(Y,map,level),timed);
+  save(Y,map,level,{...game,limit:-5,extra:"yes"} as unknown as typeof game); assert.deepEqual(progress(Y,map,level),game);
   // 古い保存（置きっぱなしが無い・まちがいがある）も読める
   values.set(gameKey,JSON.stringify({order:["b","a"],placed:["a"],seconds:3,hints:0,mistakes:4}));
   assert.deepEqual(progress(Y,map,level),{order:["b","a"],placed:["a"],loose:{},seconds:3,hints:0});
@@ -105,7 +137,7 @@ test("年が違えば記録は別で、設定は共通。年のない頃の 2026
   // v1.2.0 までの保存（年は 2026 だけで、設定も 2026 の中にあった）
   values.set("shikuty:2026:settings",JSON.stringify({map:"pref-06",level:"hard",kana:true,introduced:true}));
   values.set("shikuty:2026:game:japan:easy",JSON.stringify(game)); values.set("shikuty:2026:best:japan:easy","77");
-  assert.deepEqual(settings(),{year:"",map:"pref-06",level:"hard",kana:true,introduced:true});
+  assert.deepEqual(settings(),{year:"",map:"pref-06",level:"hard",kana:true,introduced:true,limit:0,turn:false});
   assert.deepEqual(progress("2026","japan","easy"),game); assert.equal(best("2026","japan","easy"),77);
   assert.equal(best("2000","japan","easy"),null); assert.equal(progress("2000","japan","easy"),null);
   finish("2000","japan","easy",30);
@@ -113,7 +145,7 @@ test("年が違えば記録は別で、設定は共通。年のない頃の 2026
   assert.equal(cleared("2000","japan"),1); assert.equal(conquest("2026").prefectures,0);
   // 年を選ぶと、ほかの設定を保ったまま共通の設定に書く
   configure({year:"2000"});
-  assert.deepEqual(settings(),{year:"2000",map:"pref-06",level:"hard",kana:true,introduced:true});
+  assert.deepEqual(settings(),{year:"2000",map:"pref-06",level:"hard",kana:true,introduced:true,limit:0,turn:false});
   assert.equal(values.get("shikuty:2026:settings"),JSON.stringify({map:"pref-06",level:"hard",kana:true,introduced:true}));
   Reflect.deleteProperty(globalThis,"localStorage");
 });
