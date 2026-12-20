@@ -48,7 +48,7 @@ h1[tabindex="-1"]:focus { outline:none }
 input,select { min-width:0; max-width:100%; height:46px; border:1px solid var(--line); border-radius:var(--r); padding:0 12px; background:var(--card) }
 .home { width:min(100%,1120px); padding:26px clamp(16px,4vw,48px) 20px; margin:auto }
 .brand { display:flex; align-items:center; gap:10px; font-size:22px; color:var(--main); font-weight:700; letter-spacing:.08em }
-.brand .icon { width:32px; height:32px; padding:5px; border-radius:var(--r); color:var(--card); background:var(--main) }
+.brand .icon { width:32px; height:32px; padding:3px; border-radius:var(--r); color:var(--card); background:var(--main) }
 .brand { padding-bottom:16px; border-bottom:var(--divider) }
 .home h1 { letter-spacing:.035em; line-height:1.35; margin:26px 0 }
 .home-grid { display:grid; gap:20px; align-items:start }

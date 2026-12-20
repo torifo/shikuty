@@ -4,7 +4,7 @@ import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
 import { best, cleared, configure, conquest, LIMITS, progress, save, settings } from "./store.ts";
 import { formatTime, levels, type Level } from "./rules.ts";
-import { icon } from "./icons.ts";
+import { icon, mark } from "./icons.ts";
 import { hasRelief } from "./relief.ts";
 import { offerInstall } from "./install.ts";
 
@@ -54,7 +54,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
       return { id:i+1, name:r.name, count, total:keys.length, conquered:count === keys.length };
     }).filter(r => r.total)
   } : conquest(year);
-  root.innerHTML = `<main class="home"><header class="brand">${icon("map")}シクティ</header>
+  root.innerHTML = `<main class="home"><header class="brand">${mark}シクティ</header>
     <h1>日本地図ジグソーパズル</h1>
     <div class="scope-block">${segment("scope","地図のレベル",scopes,scopes.map(scope => scopeLabel(scope,maps[scope].map(key => size[key]))))}
     ${allYears.length > 1 ? `<div class="eras" role="group" aria-label="年代">${allYears.map(y => `<button class="era" data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("")}</div><a class="button time-entry" href="#/time">${icon("play")}時代を追う<small>1920 → ${latestYear()}</small></a>`

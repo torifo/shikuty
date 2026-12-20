@@ -1,6 +1,10 @@
 # シクティ - 日本地図ジグソーパズル
 
 <p align="center">
+  <img src="apps/web/public/favicon.svg" alt="シクティのマーク。日本列島から中部地方を 1 枚のピースとして浮かせた形" width="96">
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite">
   <img src="https://img.shields.io/badge/D3.js-F9A03C?style=for-the-badge&logo=d3&logoColor=white" alt="D3.js">
