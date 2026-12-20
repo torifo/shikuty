@@ -1,7 +1,7 @@
 # シクティ - 日本地図ジグソーパズル
 
 <p align="center">
-  <img src="apps/web/public/favicon.svg" alt="シクティのマーク。日本列島から中部地方を 1 枚のピースとして浮かせた形" width="96">
+  <img src="apps/web/public/favicon.svg" alt="シクティのマーク。47 都道府県を県境で離した日本地図" width="96">
 </p>
 
 <p align="center">
