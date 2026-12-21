@@ -260,6 +260,9 @@ test("時代を追う：年ごとの地図は次の年の地図へつながる",
   const folder = new URL("./maps/time/",import.meta.url);
   const files = readdirSync(folder).sort().map(name => JSON.parse(readFileSync(new URL(name,folder),"utf8")));
   assert.ok(files.length > 1);
+  // 1920年の版は、別々の町村に同じコードが入っている。まとめずに 1 つずつのピースにする
+  const oldest = files[0].objects.pieces.geometries.map((g: any) => g.properties.n);
+  for (const name of ["淀橋町","四谷区","牛込区","落合村","渋谷町","千駄ヶ谷町","代々幡町"]) assert.ok(oldest.includes(name),name);
   files.forEach((file,i) => {
     const pieces = file.objects.pieces.geometries, next = files[i+1];
     assert.ok(pieces.every((g: any) => g.properties.n));

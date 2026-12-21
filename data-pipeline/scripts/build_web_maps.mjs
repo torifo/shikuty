@@ -119,17 +119,19 @@ const WARD_OF_OLD = `(!${IS_WARD} && (${JSON.stringify(CITIES)})[N03_003] && /�
 // 1960年代までの版は、無くなった市町村のコードが「県＋000」だけなので、県＋郡名＋市町村名を代わりにする
 // 2006年の版は、東京の区の名前が N03_003 に入っている
 const NAME = `(N03_004 || (/区$/.test(N03_003 || '') ? N03_003 : ''))`;
-const OWN_CODE = `(!${NAME} || /未定/.test(N03_004)) ? N03_007.slice(0, 2) + '000' : N03_007.slice(2) == '000' ? N03_007.slice(0, 2) + (N03_003 || '') + N03_004 : N03_007`;
+// 1920年の版は、別々の町村に同じコードが入っている（淀橋町・四谷区・牛込区・落合村はどれも今の新宿区の 13104）ので、全部を名前の ID にする
+const ownCode = (byName) => `(!${NAME} || /未定/.test(N03_004)) ? N03_007.slice(0, 2) + '000' : ${byName} || N03_007.slice(2) == '000' ? N03_007.slice(0, 2) + (N03_003 || '') + N03_004 : N03_007`;
 async function base(files, name) {
   const path = join(ROOT, `data/interim/base-${name}.msx`);
   if (existsSync(path)) return path;
   await run(MAPSHAPER, [
     "12gb", "-i", ...files, ...(files.length > 1 ? ["combine-files"] : []), ...(encoding ? [`encoding=${encoding}`] : []),
     ...(files.length > 1 ? ["-merge-layers"] : []),
-    "-each", `code = ${IS_WARD} ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${OWN_CODE}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : ${NAME}, end = /^\\d{4}-/.test($.properties.N03_006 || '') ? N03_006 : null`,
+    "-each", `code = ${IS_WARD} ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${ownCode(name === "1920")}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : ${NAME}, end = /^\\d{4}-/.test($.properties.N03_006 || '') ? N03_006 : null`,
     "-dissolve", "code", "copy-fields=pref,gun,city,end",
     "-proj", "webmercator", "-simplify", "interval=20", "visvalingam", "planar", "keep-shapes", "-clean", "rewind", "-o", path,
   ]);
+  if (!existsSync(path)) throw new Error(`${path} を書き出せなかった（Node.js v22 で動かす）`); // mapshaper-xl は失敗しても終了コード 0
   return path;
 }
 

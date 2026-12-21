@@ -5,6 +5,7 @@
 // 各ピースの x は、次の年の地図でいちばん広く重なる市区町村の番号。x が同じ隣どうしの境目は、次の年までに消えた境目になる。
 // d は、その市区町村が無くなった月（小数の年）。1920年の版にだけ入っているので、同じ場所の同じ名前に引き継ぐ。
 //   1920年より後にできた市町村の分は data/ref/dissolved.json（Wikidata、CC0。[名前, 経度, 緯度, 無くなった日]）で埋める。
+//   別海村と壬生川町は、まわりを合わせて広くなり、いちばん広く重なるのが 1920年の別の村になるので、1920年の版の日付をここに入れてある。
 // s は、その市区町村ができた月（data/ref/founded.json、Wikidata）。前の地図より後にできたものだけに付ける。
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
