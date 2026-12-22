@@ -24,10 +24,15 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     search.addEventListener("input", () => { query = reading(search!.value); filter(); }, {signal});
   }
   const prefCodes = map.startsWith("region-") ? REGIONS[Number(map.slice(7))-1].prefCodes : [];
-  if (prefCodes.length > 1) {
-    select = document.createElement("select"); select.setAttribute("aria-label","都道府県で絞り込み");
-    select.add(new Option("すべての都道府県",""));
-    for (const code of prefCodes) select.add(new Option(mapName("pref-"+code),code));
+  // 地方の地図は都道府県、北海道は振興局（昔の年は支庁）で絞り込む。並びは町村のコード順（市のコードは振興局の順になっていない）
+  const townFirst = (id: string) => (/^\d\d[3-9]/.test(id) ? "0" : "1")+id;
+  const groups = prefCodes.length > 1 ? prefCodes.map(code => [code,mapName("pref-"+code)])
+    : [...new Set([...pieces].sort((a,b) => townFirst(a.id).localeCompare(townFirst(b.id))).flatMap(p => p.subpref ? [p.subpref] : []))].map(area => [area,area]);
+  if (groups.length > 1) {
+    const kind = prefCodes.length > 1 ? "都道府県" : "地域";
+    select = document.createElement("select"); select.setAttribute("aria-label",kind+"で絞り込み");
+    select.add(new Option("すべての"+kind,""));
+    for (const [value,label] of groups) select.add(new Option(label,value));
     filters.append(select);
     select.addEventListener("change", () => { pref = select!.value; filter(); }, {signal});
   }
@@ -75,7 +80,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     actions.select(id, keyboard);
   }
   function filter() {
-    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || (turn ? id !== offer && !leaving.has(id) && !tucked.has(id) : !id.startsWith(pref) || !keys.get(id)!.includes(query));
+    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || (turn ? id !== offer && !leaving.has(id) && !tucked.has(id) : !(id.startsWith(pref) || byId.get(id)!.subpref === pref) || !keys.get(id)!.includes(query));
     filters.hidden = turn; pass.hidden = !turn || !offer; pass.disabled = left().size < 2 || passing; host.toggleAttribute("data-pile", left().size > 1);
     if (selected && buttons.get(selected)?.hidden) choose(null);
     else sync();

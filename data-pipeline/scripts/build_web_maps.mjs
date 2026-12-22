@@ -127,8 +127,8 @@ async function base(files, name) {
   await run(MAPSHAPER, [
     "12gb", "-i", ...files, ...(files.length > 1 ? ["combine-files"] : []), ...(encoding ? [`encoding=${encoding}`] : []),
     ...(files.length > 1 ? ["-merge-layers"] : []),
-    "-each", `code = ${IS_WARD} ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${ownCode(name === "1920")}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : ${NAME}, end = /^\\d{4}-/.test($.properties.N03_006 || '') ? N03_006 : null`,
-    "-dissolve", "code", "copy-fields=pref,gun,city,end",
+    "-each", `code = ${IS_WARD} ? (${JSON.stringify(CITIES)})[N03_004] : ${WARD_OF_OLD} ? (${JSON.stringify(CITIES)})[N03_003] : ${ownCode(name === "1920")}, pref = N03_001, gun = ${WARD_OF_OLD} ? null : N03_003, city = ${WARD_OF_OLD} ? N03_003 : ${NAME}, end = /^\\d{4}-/.test($.properties.N03_006 || '') ? N03_006 : null, area = N03_002 || null`,
+    "-dissolve", "code", "copy-fields=pref,gun,city,end,area",
     "-proj", "webmercator", "-simplify", "interval=20", "visvalingam", "planar", "keep-shapes", "-clean", "rewind", "-o", path,
   ]);
   if (!existsSync(path)) throw new Error(`${path} を書き出せなかった（Node.js v22 で動かす）`); // mapshaper-xl は失敗しても終了コード 0
@@ -177,11 +177,11 @@ async function build(file, basePath, extents) {
       "-filter", file.byPref || (framed && !whole) ? isPiece : `(${isPiece}) || ${far ? intersects(far) : near}`,
       "-simplify", ...(whole ? ["variable", `interval=(${isPiece}) || ${near} ? ${fine} : ${longSide(whole)/2500}`] : [`interval=${fine}`]),
       "visvalingam", "planar", "keep-shapes",
-      "-each", `key = ${key}`, "-dissolve", "key", "copy-fields=code,pref,gun,city",
+      "-each", `key = ${key}`, "-dissolve", "key", "copy-fields=code,pref,gun,city,area",
       "-filter-islands", `min-area=${(size / 600) ** 2}`,
       ...(far ? ["-clip", `bbox=${far.join(",")}`, "-explode",
         "-filter", `key[0] != 'x' || ${near} || this.planarArea >= ${(longSide(whole)/600)**2} || this.innerPct > 0`,
-        "-dissolve", "key", "copy-fields=code,pref,gun,city"] : []),
+        "-dissolve", "key", "copy-fields=code,pref,gun,city,area"] : []),
       "-o", tmp, "format=geojson", "precision=0.1",
     ], { maxBuffer: 1 << 26 });
     const fs = JSON.parse(readFileSync(tmp, "utf8")).features;
@@ -233,6 +233,7 @@ async function build(file, basePath, extents) {
     f.pref = p.pref;
     f.gun = p.gun;
     describe(f, file.byPref ? p.key : p.code, file.byPref ? p.pref : p.city);
+    if (file.prefs.join() === "01" && p.area) f.properties.subpref = p.area; // 北海道は数が多いので、トレイで振興局（昔は支庁）ごとに絞り込む
   }
   // 同じ名前の町村があるときだけ、県名（同じ県の中なら郡名）を添える
   for (const f of pieces) {

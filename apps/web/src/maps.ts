@@ -19,7 +19,7 @@ const eraNote = (year: string) => eraNotes()[`./maps/${year}/era.json`];
 export const yearLabel = (year: string) => year + "年版" + (eraNote(year)?.note ? "（" + eraNote(year)!.note + "）" : "");
 export const yearDate = (year: string) => eraNote(year)?.date ?? year + "年1月1日";
 
-interface Properties { id: string; name: string; yomi: string; c: number; of?: string; now?: string; to?: string }
+interface Properties { id: string; name: string; yomi: string; c: number; of?: string; now?: string; to?: string; subpref?: string } // 北海道の振興局（昔の年は支庁）
 type Rect = [number, number, number, number];
 interface MapFile extends Topology<{ pieces: { type: "GeometryCollection"; geometries: (TopoPolygon<Properties> | MultiPolygon<Properties>)[] }; context: GeometryCollection }> {
   groups: { name: string; yomi: string; ids: string[] }[];
