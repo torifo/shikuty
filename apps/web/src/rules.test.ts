@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { geoPath } from "d3";
 import { feature, neighbors } from "topojson-client";
-import { arrange, chooseLabelBoxes, cleanLoose, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, type Point, type Polygon } from "./rules.ts";
+import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, type Point, type Polygon } from "./rules.ts";
 import { cropCity, decodeMap } from "./maps.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
 import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
@@ -242,6 +242,21 @@ test("全国・8地方・47都道府県のカタログ、地名、中心点、�
   t.diagnostic(`すべての地図の異色の隣接ペア ${distinct}/${pairs}（${(distinct/pairs*100).toFixed(2)}%）、同色 ${pairs-distinct} 組`);
   assert.ok(pairs > 0);
   assert.equal(distinct,pairs);
+});
+
+test("置きっぱなしのピースどうしは、正しい並びの近くでくっつく", () => {
+  // a・b・c が横に並ぶ地図（中心は 0・10・20）。c は b の隣だが a の隣ではない
+  const center = (id: string): Point => ({a:[0,0],b:[10,0],c:[20,0]} as Record<string,Point>)[id];
+  const near = (id: string) => ({a:["b"],b:["a","c"],c:["b"]} as Record<string,string[]>)[id];
+  const close = (gap: Point) => Math.hypot(...gap) <= 2;
+  assert.deepEqual(stickGap(["a"],{a:[100,100],b:[111,101]},center,near,close),{gap:[1,1],other:"b"});
+  assert.equal(stickGap(["a"],{a:[100,100],b:[115,100]},center,near,close),null); // 遠い
+  assert.equal(stickGap(["a"],{a:[100,100],c:[120,100]},center,near,close),null); // 隣どうしでない
+  assert.equal(stickGap(["a","b"],{a:[100,100],b:[110,100]},center,near,close),null); // 同じ塊の中は数えない
+  assert.deepEqual(stickGap(["a","b"],{a:[100,100],b:[110,100],c:[119.5,100]},center,near,close),{gap:[-.5,0],other:"c"});
+  // 記録の塊は、置きっぱなしのピースだけ・2 枚以上・重ならないものを残す
+  assert.deepEqual(cleanGroups([["a","b"],["b","c"],["c"],"x",[1,"d","d"]],{a:[0,0],b:[1,1],c:[2,2],d:[3,3]}),[["a","b"]]);
+  assert.deepEqual(cleanGroups(undefined,{a:[0,0]}),[]);
 });
 
 test("時代を追う：数・消える年・再生の進み方", () => {

@@ -1,10 +1,10 @@
-import { cleanLoose, levels, type Level, type Point } from "./rules.ts";
+import { cleanGroups, cleanLoose, levels, type Level, type Point } from "./rules.ts";
 import { LEGACY_YEAR } from "./maps.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
 
 // limit は制限時間（秒）、extra は時間切れのあとも続けた印
-export interface Progress { order: string[]; placed: string[]; loose: Record<string, Point>; seconds: number; hints: number; passes?: number; limit?: number; extra?: true }
+export interface Progress { order: string[]; placed: string[]; loose: Record<string, Point>; seconds: number; hints: number; passes?: number; groups?: string[][]; limit?: number; extra?: true }
 // limit は制限時間（分、0 はなし）。turn は「1枚ずつ」（ピースを 1 枚ずつ出す遊び方）
 interface Settings { year: string; map: string; level: Level; kana: boolean; introduced: boolean; limit: number; turn: boolean }
 export const LIMITS = [0, 5, 10, 20, 30];
@@ -46,6 +46,7 @@ export function progress(year: string, map: string, level: Level, ids?: string[]
   const loose = cleanLoose(p.loose, order, p.placed, view);
   if (!p.placed.length && !Object.keys(loose).length) { save(year, map, level, null); return null; }
   return { order: p.order, placed: p.placed, loose, seconds: p.seconds, hints: p.hints, ...(integer(p.passes) && p.passes! > 0 && { passes: p.passes }),
+    ...(cleanGroups(p.groups, loose).length && { groups: cleanGroups(p.groups, loose) }),
     ...(integer(p.limit) && p.limit! > 0 && { limit: p.limit }), ...(p.extra === true && { extra: true as const }) };
 }
 export function save(year: string, map: string, level: Level, p: Progress | null) {

@@ -111,6 +111,31 @@ export function cleanLoose(raw: unknown, order: ReadonlySet<string>, placed: rea
   return loose;
 }
 
+// 動かした塊（moving）のピースと、塊の外にある隣の置きっぱなしのピースが正しい並びに近ければ、ぴったりそろえるずれを返す
+export function stickGap(moving: readonly string[], loose: Readonly<Record<string, Point>>, center: (id: string) => Point,
+  near: (id: string) => readonly string[], close: (gap: Point, other: string) => boolean) {
+  let best: { gap: Point; other: string } | null = null;
+  for (const m of moving) for (const other of near(m)) {
+    if (!(other in loose) || moving.includes(other)) continue;
+    const [cm,co] = [center(m),center(other)];
+    const gap: Point = [loose[other][0]-(loose[m][0]+co[0]-cm[0]), loose[other][1]-(loose[m][1]+co[1]-cm[1])];
+    if (close(gap,other) && (!best || Math.hypot(...gap) < Math.hypot(...best.gap))) best = { gap, other };
+  }
+  return best;
+}
+
+// 記録のくっついた塊のうち、置きっぱなしのピースだけで 2 枚以上、ほかの塊と重ならないものを残す
+export function cleanGroups(raw: unknown, loose: Readonly<Record<string, Point>>) {
+  const seen = new Set<string>(), groups: string[][] = [];
+  for (const g of Array.isArray(raw) ? raw : []) {
+    const ids = Array.isArray(g) ? [...new Set(g)].filter((id): id is string => typeof id === "string" && id in loose && !seen.has(id)) : [];
+    if (ids.length < 2) continue;
+    for (const id of ids) seen.add(id);
+    groups.push(ids);
+  }
+  return groups;
+}
+
 export interface LabelBox { left: number; top: number; right: number; bottom: number }
 
 // Each list contains alternative anchors for one label, in preference order.

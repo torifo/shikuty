@@ -78,7 +78,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   let width = 1, height = 1, fit = 1, ox = 0, oy = 0, transform = zoomIdentity, kana = false;
   const [fx,fy,fw,fh] = data.frame, [vw,vh] = data.view;
   const smallest = Math.min(...data.pieces.map(p => Math.min(p.width,p.height)));
-  let least = 1, most = 16, overview = zoomIdentity;
+  let least = 1, floor = 1, most = 16, overview = zoomIdentity, wide = zoomIdentity;
   let hintTimer = 0, mousePan = false;
   const scale = () => fit * transform.k;
   const screen = ([x,y]: Point): Point => transform.apply([ox + x * fit, oy + y * fit]);
@@ -163,8 +163,9 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     .on("end", () => { mousePan = false; });
   const constrain = behavior.constrain();
   behavior.constrain((t,_extent,bounds) => {
-    if (![t.x,t.y,t.k].every(Number.isFinite) || t.k < least || t.k > most) return transform;
-    if (t.k === least) return overview; // いちばん引いたら、必ず全体が入る位置にそろえる
+    if (![t.x,t.y,t.k].every(Number.isFinite) || t.k < floor || t.k > most) return transform;
+    if (t.k === least) return overview; // 全体の大きさでは、必ず全体が入る位置にそろえる
+    if (t.k === floor) return wide;
     return constrain(t, [[0,0],[width,height]], bounds);
   });
   if (mode !== "home") surface.call(behavior).on("dblclick.zoom", null);
@@ -185,8 +186,10 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     least = Math.min(1,Math.min(width/vw,height/vh)*margin/fit);
     most = Math.max(16,32/(fit*smallest));
     overview = least < 1 ? centered(least,[vw/2,vh/2]) : zoomIdentity;
-    const [x0,y0] = overview.invert([0,0]), [x1,y1] = overview.invert([width,height]);
-    behavior.scaleExtent([least,most]).translateExtent([[Math.min(0,x0),Math.min(0,y0)],[Math.max(width,x1),Math.max(height,y1)]]);
+    floor = mode === "play" ? least/2 : least; // 遊ぶ画面は、地図の外の机にもピースを置けるよう全体の半分まで引ける
+    wide = floor < 1 ? centered(floor,[vw/2,vh/2]) : zoomIdentity;
+    const [x0,y0] = wide.invert([0,0]), [x1,y1] = wide.invert([width,height]);
+    behavior.scaleExtent([floor,most]).translateExtent([[Math.min(0,x0),Math.min(0,y0)],[Math.max(width,x1),Math.max(height,y1)]]);
     if (initial || full) surface.call(behavior.transform, initial ? zoomIdentity : overview);
     else centerOn(transform.k,middle);
   }
@@ -225,7 +228,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       node.classList.add("arrived");
     }
   }
-  function setLoose(p: Piece, [x,y]: Point) {
+  function setLoose(p: Piece, [x,y]: Point, layout = true) {
     let g = looseNodes.get(p.id);
     if (!g) {
       g = svg("g", looseLayer, { class: `loose c${p.c}`, "data-id": p.id });
@@ -243,7 +246,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       }
       entry.at = [x,y];
     }
-    labelLayout();
+    if (layout) labelLayout();
   }
   function dropLoose(id: string) {
     looseNodes.get(id)?.remove(); looseNodes.delete(id);
