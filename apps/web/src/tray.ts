@@ -7,6 +7,7 @@ interface Actions {
   select(id: string | null, keyboard: boolean): void;
   ghost(p: Piece, client: Point | null): void;
   drop(p: Piece, client: Point): void;
+  pass(round: number): void; // round は一周したときの残りの枚数、まだなら 0
 }
 // away は盤面にある（はまった・置きっぱなし）ピースの ID。トレイのカードは消さず隠すので、戻すと元の位置に出る
 export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, map: string, level: Level, kana: boolean, actions: Actions, signal: AbortSignal) {
@@ -146,6 +147,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   const pose = (x: number, y: number, tilt: number, turn: number, size: number) => `perspective(600px) translate(${x}px,${y}px) rotateX(${tilt}deg) rotate(${turn}deg) scale(${size})`;
   const shade = (y: number, blur: number, alpha: number) => `drop-shadow(0 ${y}px ${blur}px rgb(45 35 20 / ${alpha}))`;
   let passing = false;
+  const passed = new Set<string>(); // この周でパスしたピース。また出てきたら一周した
   function draw(id: string) {
     if (!still.matches) buttons.get(id)?.animate([{transform:pose(0,0,0,0,1)},{transform:pose(0,0,0,0,1),offset:.25},
       {transform:pose(0,-3,-4,0,1.02),filter:shade(5,6,.16),offset:.65},{transform:pose(0,0,0,0,1)}],{duration:440,easing:"cubic-bezier(.25,.65,.3,1)"});
@@ -153,6 +155,10 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   pass.addEventListener("click", () => {
     const prev = offer, next = neighbor(order,prev,left(),true), card = buttons.get(prev);
     if (!next || passing) return;
+    passed.add(prev);
+    const round = passed.has(next) ? left().size : 0;
+    if (round) passed.clear();
+    actions.pass(round);
     if (still.matches || !card) { choose(next); return; }
     passing = true; tucked.add(prev); card.classList.add("lifting");
     const tuck = card.animate([
@@ -175,7 +181,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     // 1枚ずつに切り替えると、選んでいる・見ているピースから順に出す
     setTurn(on: boolean) {
       for (const settle of [...exits.values()]) settle();
-      turn = on; host.classList.toggle("turn", on);
+      turn = on; host.classList.toggle("turn", on); passed.clear();
       const l = left(); offer = [selected, active].find(id => id && l.has(id)) ?? order.find(id => l.has(id)) ?? "";
       filter(); if (on && offer) choose(offer);
       if (!on && !visible().length) widen();
@@ -188,6 +194,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     },
     // play.ts が先に away へ入れてから呼ぶ。置きっぱなしのときは次のカードへ進めない
     take(id: string, advance: boolean) {
+      passed.delete(id);
       const b = buttons.get(id)!; b.disabled = true; b.classList.add("leaving");
       leaving.set(id,window.setTimeout(() => { leaving.delete(id); b.classList.remove("leaving"); b.hidden = true; },removalDuration));
       if (!turn && !visible().length) widen();

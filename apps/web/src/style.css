@@ -343,6 +343,15 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .board:has(.result) .zoom-tools { visibility:hidden } /* 結果の枠の下からのぞくので、閉じるまで隠す */
   .result { position:absolute; right:env(safe-area-inset-right); bottom:env(safe-area-inset-bottom); border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:280px; max-height:calc(100% - 28px) }
 }
+/* 縦に余裕のある広い画面の1枚ずつは、カードを大きくしてトレイの真ん中に置く（上に小さく固まらないように） */
+@media(min-width:768px) and (min-height:600px) {
+  .turn .tray-scroll { justify-content:center }
+  .turn .cards { grid-template-columns:200px }
+  .turn .piece-card { width:200px; max-height:none; min-height:240px; gap:8px; padding:12px 8px }
+  .turn .thumb { width:176px; height:170px; flex:0 1 170px }
+  .turn .card-name { font-size:18px }
+  .turn .pass { min-width:200px }
+}
 @media(max-width:767px) and (orientation:landscape) and (max-height:500px) {
   .board,.board.region:not(.finished) { grid-template-columns:minmax(0,1fr) calc(212px + env(safe-area-inset-right)) }
   .cards { grid-template-columns:repeat(2,88px) }

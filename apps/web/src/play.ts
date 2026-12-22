@@ -92,6 +92,10 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         selected = key;
         if (keyboard && key) { view.canvas.focus(); mark([view.canvas.clientWidth/2,view.canvas.clientHeight/2]); }
       }, ghost:moveGhost,
+      pass(round) {
+        state.passes = (state.passes ?? 0)+1; persist();
+        if (round) message(`一周しました。残りは ${round} 枚です`);
+      },
       drop(p,client) {
         const r = view.canvas.getBoundingClientRect();
         const onMap = client[0]>=r.left && client[0]<r.right && client[1]>=r.top && client[1]<r.bottom;
@@ -269,7 +273,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.passes || turn ? `<p>パス ${state.passes ?? 0} 回</p>` : ""}${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (isCity(id)) {
         sheet.querySelector("h2")!.insertAdjacentHTML("afterend",`<p class="result-origin">${year}年の ${pieces.size} 市町村</p>`);
