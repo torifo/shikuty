@@ -252,6 +252,9 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .time-link { position:absolute; z-index:1; left:66px; bottom:max(10px,var(--low,0px)); padding:0 12px; white-space:nowrap }
 .map-tools button,.zoom-btn,.time-link,.place-info,.toast,.tutorial { box-shadow:var(--small-shadow) }
 .map-tools button { padding:0 10px; font-size:14px }
+.map-tools .hint { position:relative }
+/* ヒントの回数。ボタンの幅を変えると並びが折れるので、右上に重ねる */
+.hint-count:not(:empty) { position:absolute; top:-7px; right:-7px; min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:var(--main); color:var(--white); font-size:12px; line-height:20px; box-shadow:var(--small-shadow) }
 .map-tools .years { display:flex; flex:none; gap:inherit; white-space:nowrap }
 .messages,.place-info { position:absolute; top:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 24px); width:max-content; pointer-events:none }
 .messages p,.place-info { border-radius:var(--r); background:var(--card); padding:8px 12px; font-size:14px }

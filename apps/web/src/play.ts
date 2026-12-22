@@ -30,7 +30,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     let touched = away.size > 0; // 何も置いていないうちは保存しない（別のタブで進めた分を消さない）
     let done = false, selected: string | null = null, messageTimer = 0;
     const tries = new Map<string,number>();
-    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント</button><button class="kana">かな</button><button class="turn-toggle">1枚ずつ</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント<span class="hint-count">${state.hints || ""}</span></button><button class="kana">かな</button><button class="turn-toggle">1枚ずつ</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
       <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所に置いてください。タップでも置けます</p></div><i class="cross" hidden></i>`);
     const tools = host.querySelector<HTMLElement>(".map-tools")!, turnButton = host.querySelector<HTMLButtonElement>(".turn-toggle")!;
     const kanaButton = host.querySelector<HTMLButtonElement>(".kana")!, tidyButton = host.querySelector<HTMLButtonElement>(".tidy")!, toast = host.querySelector<HTMLElement>(".toast")!,
@@ -109,7 +109,11 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       clearTimeout(messageTimer); toast.textContent = text; toast.hidden = false;
       messageTimer = window.setTimeout(() => { toast.hidden = true; toast.textContent = ""; },messageDuration);
     }
-    function hint(manual: boolean, key = selected ?? cards.first() ?? Object.keys(loose)[0] ?? cards.first(true)) {
+    // 置き損ねて置きっぱなしにしたピース。ほかのピースに触るまで、ヒントはこれを指す（選択は外れていたり、1枚ずつだと次のピースに移っていたりする）
+    let missed: string | null = null;
+    side.addEventListener("pointerdown",() => { missed = null; },{signal,capture:true});
+    side.addEventListener("keydown",() => { missed = null; },{signal,capture:true});
+    function hint(manual: boolean, key = (missed && missed in loose ? missed : null) ?? selected ?? cards.first() ?? Object.keys(loose)[0] ?? cards.first(true)) {
       if (!key || done) return;
       // EASY・はじめての案内・2 回外したときはピンポイント。NORMAL は正解のあたり、HARD は「ここではない」所
       const p = pieces.get(key)!, i = data.pieces.indexOf(p), centers = data.pieces.map(q => q.center);
@@ -117,18 +121,23 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       const area = pin ? [] : (level === "normal" ? nearArea(centers,data.neighbors,i) : farArea(centers,data.neighbors,i)).map(j => data.pieces[j]);
       const show = () => area.length ? view.area(area,level === "hard") : view.hint(p); // 1 ピースの地図ではピンポイント
       // 2 回外したときの自動のヒントは置きっぱなしのピースの場所。1枚ずつで次のピースを選んだままだと、光った所をタップして別のピースを置いてしまうので外す
-      if (key in loose) { if (!manual && selected !== key) { selectLoose(null); cards.deselect(); } show(); }
+      if (key in loose) {
+        if (manual) { if (selected !== key) selectLoose(key); } // 選んだ状態にして、どのピースのヒントか見せる。光った所をタップすれば置ける
+        else if (selected !== key) { selectLoose(null); cards.deselect(); }
+        show();
+      }
       else {
         const selectionShowsHint = tutorial && key !== selected;
         cards.choose(key);
         if (!selectionShowsHint) show();
       }
-      if (manual) { state.hints++; persist(); }
-      if (!tutorial) message(!area.length ? "光っている場所を見てください" : level === "normal" ? "光っている範囲のどこかです" : "暗い所ではありません");
+      if (manual) { state.hints++; persist(); host.querySelector(".hint-count")!.textContent = String(state.hints); }
+      if (!tutorial) message((level === "hard" ? "" : called(p)+"：")+(!area.length ? "光っている場所を見てください" : level === "normal" ? "光っている範囲のどこかです" : "暗い所ではありません"));
     }
     function selectLoose(key: string | null) {
       selected = key; view.selectLoose(key);
       if (!key) return;
+      missed = null;
       cards.deselect(); view.clearHint();
       if (level !== "hard") message(called(pieces.get(key)!));
     }
@@ -147,7 +156,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       if (result === "cancel") { if (wasLoose) { bench(p.id); loosened(); } return; }
       if (result === "loose") {
         const keep = view.local([Math.min(view.canvas.clientWidth,Math.max(0,point[0])),Math.min(view.canvas.clientHeight,Math.max(0,point[1]))]);
-        loose[p.id] = keep; view.setLoose(p,keep);
+        loose[p.id] = keep; view.setLoose(p,keep); missed = p.id;
         if (wasLoose) { if (selected === p.id) selectLoose(null); }
         else { away.add(p.id); cards.take(p.id,false); }
         tries.set(p.id,(tries.get(p.id) ?? 0)+1);
