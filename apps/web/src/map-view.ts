@@ -36,6 +36,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   // 置きっぱなしのピースは地名より上、ヒントより下。地名は world の外なので、同じ変形を持つ別の g に載せる
   const over = svg("g", canvas);
   const looseLayer = svg("g", over, { class: "loose-layer" });
+  const zoneLayer = svg("g", over, { class: "zone-layer" }); // トレイで選んだ地域の囲み。ヒントより下
   const hintLayer = svg("g", over, { class: "hint-layer" });
   // 置きっぱなしのピースの名前はピースより上に出す
   const looseLabels = svg("g", canvas, { class: "labels" });
@@ -291,6 +292,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     // つかんでいる間はゴーストを使うので盤面のピースを隠す
     holdLoose(id: string, on: boolean) { looseNodes.get(id)?.classList.toggle("held", on); labelLayout(); },
     selectLoose(id: string | null) { for (const [key,g] of looseNodes) g.classList.toggle("selected", key === id); }, hint, area, clearHint, magnify, screen, local, scale,
+    zone(d: string) { zoneLayer.replaceChildren(); if (d) svg("path", zoneLayer, { class: "zone", d }); },
     showAll() { if (level === "hard") void showRoads(data, roads, signal); borders.style.display = ""; world.append(lake); surface.call(behavior.transform,overview); }, focus: centerOn, zoom: () => transform.k,
     unite(on: boolean) {
       united = on; canvas.classList.toggle("united",on); labelLayout();

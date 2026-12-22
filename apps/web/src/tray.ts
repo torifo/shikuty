@@ -8,9 +8,10 @@ interface Actions {
   ghost(p: Piece, client: Point | null): void;
   drop(p: Piece, client: Point): void;
   pass(round: number): void; // round は一周したときの残りの枚数、まだなら 0
+  zone(ids: string[]): void; // 絞り込んでいるピース。絞り込んでいなければ空
 }
 // away は盤面にある（はまった・置きっぱなし）ピースの ID。トレイのカードは消さず隠すので、戻すと元の位置に出る
-export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, map: string, level: Level, kana: boolean, actions: Actions, signal: AbortSignal) {
+export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, placed: ReadonlySet<string>, map: string, level: Level, kana: boolean, actions: Actions, signal: AbortSignal) {
   const byId = new Map(pieces.map(p => [p.id,p]));
   host.innerHTML = '<div class="filters"></div><div class="tray-scroll"><div class="cards" role="listbox" aria-label="ピース"></div><button class="pass" hidden>パス</button><p class="empty" hidden></p></div>';
   const filters = host.querySelector<HTMLElement>(".filters")!, list = host.querySelector<HTMLElement>(".cards")!;
@@ -28,14 +29,15 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   // 地方の地図は都道府県、北海道は振興局（昔の年は支庁）で絞り込む。並びは町村のコード順（市のコードは振興局の順になっていない）
   const townFirst = (id: string) => (/^\d\d[3-9]/.test(id) ? "0" : "1")+id;
   const groups = prefCodes.length > 1 ? prefCodes.map(code => [code,mapName("pref-"+code)])
-    : [...new Set([...pieces].sort((a,b) => townFirst(a.id).localeCompare(townFirst(b.id))).flatMap(p => p.subpref ? [p.subpref] : []))].map(area => [area,area]);
+    : [...new Set([...pieces].sort((a,b) => townFirst(a.id).localeCompare(townFirst(b.id))).flatMap(p => p.subpref ? [p.subpref] : []))].map(area => [area,area.replace(/(総合)?振興局$|支庁$/,"")]); // 役所の名前は外して地域の名前だけ見せる
+  const inGroup = (p: Piece, group: string) => p.id.startsWith(group) || p.subpref === group;
   if (groups.length > 1) {
     const kind = prefCodes.length > 1 ? "都道府県" : "地域";
     select = document.createElement("select"); select.setAttribute("aria-label",kind+"で絞り込み");
     select.add(new Option("すべての"+kind,""));
     for (const [value,label] of groups) select.add(new Option(label,value));
     filters.append(select);
-    select.addEventListener("change", () => { pref = select!.value; filter(); }, {signal});
+    select.addEventListener("change", () => { pref = select!.value; filter(); zone(); }, {signal});
   }
   const buttons = new Map<string,HTMLButtonElement>(), names = new Map<string,HTMLElement>();
   const keys = new Map<string,string>();
@@ -81,7 +83,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     actions.select(id, keyboard);
   }
   function filter() {
-    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || (turn ? id !== offer && !leaving.has(id) && !tucked.has(id) : !(id.startsWith(pref) || byId.get(id)!.subpref === pref) || !keys.get(id)!.includes(query));
+    for (const [id,b] of buttons) b.hidden = (away.has(id) && !leaving.has(id)) || (turn ? id !== offer && !leaving.has(id) && !tucked.has(id) : !inGroup(byId.get(id)!,pref) || !keys.get(id)!.includes(query));
     filters.hidden = turn; pass.hidden = !turn || !offer; pass.disabled = left().size < 2 || passing; host.toggleAttribute("data-pile", left().size > 1);
     if (selected && buttons.get(selected)?.hidden) choose(null);
     else sync();
@@ -89,8 +91,19 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   // 絞り込みで 1 つも見えないのにピースが残っているときは、絞り込みをやめる
   function widen() {
     if (visible().length || away.size >= pieces.length) return;
-    pref = query = ""; if (search) search.value = ""; if (select) select.value = ""; filter();
+    pref = query = ""; if (search) search.value = ""; if (select) select.value = ""; filter(); zone();
   }
+  // 全部はまった地域（県）は ✓ を付けて選べなくする。選んでいた所が埋まったら、すべてに戻す
+  function markDone() {
+    if (!select) return;
+    for (const [i,[group,label]] of groups.entries()) {
+      const option = select.options[i+1], done = pieces.every(p => !inGroup(p,group) || placed.has(p.id));
+      option.disabled = done; option.text = (done ? "✓ " : "")+label;
+      if (done && pref === group) { pref = ""; select.value = ""; filter(); zone(); }
+    }
+  }
+  // 1枚ずつのときは絞り込みを使わないので囲まない
+  const zone = () => actions.zone(pref && !turn ? pieces.filter(p => inGroup(p,pref)).map(p => p.id) : []);
   function focus() {
     const b = buttons.get(active);
     b?.focus({preventScroll:true}); b?.scrollIntoView({block:"nearest", inline:"nearest"});
@@ -176,12 +189,12 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   }, {signal});
   const removalDuration = milliseconds(getComputedStyle(host).getPropertyValue("--card-exit"));
   signal.addEventListener("abort", () => leaving.forEach(clearTimeout), {once:true});
-  filter();
-  return { choose, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first(all = false) { if (all) widen(); const ids = visible(); return ids.includes(active) ? active : ids[0]; }, focus,
+  filter(); markDone();
+  return { choose, markDone, setKana, deselect() { selected = null; sync(); }, scrollTo(id: string) { buttons.get(id)?.scrollIntoView({block:"nearest",inline:"nearest"}); }, first(all = false) { if (all) widen(); const ids = visible(); return ids.includes(active) ? active : ids[0]; }, focus,
     // 1枚ずつに切り替えると、選んでいる・見ているピースから順に出す
     setTurn(on: boolean) {
       for (const settle of [...exits.values()]) settle();
-      turn = on; host.classList.toggle("turn", on); passed.clear();
+      turn = on; host.classList.toggle("turn", on); passed.clear(); zone();
       const l = left(); offer = [selected, active].find(id => id && l.has(id)) ?? order.find(id => l.has(id)) ?? "";
       filter(); if (on && offer) choose(offer);
       if (!on && !visible().length) widen();

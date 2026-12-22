@@ -10,7 +10,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
   const controller = new AbortController(), {signal} = controller;
   const name = mapName(id);
   configure({year,map:id,level});
-  const backTo = history.state?.area ? "制覇の地図へ" : "ホームへ";
+  const backTo = history.state?.area ? "制覇の地図へ" : history.state?.rank ? "ランキングへ" : "ホームへ";
   root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="${backTo}">${icon("back")}</a>
     <h1>${name}</h1><span class="count"></span><span class="clock"></span><div class="progress"><i></i></div></header>
     <div class="board${level === "easy" && id.startsWith("region-") ? " region" : ""}"><div class="map-host"></div><aside class="tray" aria-label="ピーストレイ"></aside></div></main>`;
@@ -82,7 +82,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       if (ghostPoint) moveGhost(pieces.get(ghostId)!,ghostPoint);
       if (!cross.hidden) mark(view.screen(cursorAnchor));
     });
-    const cards = tray(side,ordered,away,id,level,kana,{
+    const cards = tray(side,ordered,away,placed,id,level,kana,{
       select(key,keyboard) {
         view.selectLoose(null);
         if (key !== selected) {
@@ -92,6 +92,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         selected = key;
         if (keyboard && key) { view.canvas.focus(); mark([view.canvas.clientWidth/2,view.canvas.clientHeight/2]); }
       }, ghost:moveGhost,
+      zone(ids) { view.zone(ids.length ? data.border(new Set(ids)) : ""); },
       pass(round) {
         state.passes = (state.passes ?? 0)+1; persist();
         if (round) message(`一周しました。残りは ${round} 枚です`);
@@ -176,7 +177,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       else away.add(p.id);
       host.querySelector(".sr")!.textContent = p.name+"を置きました"+(p.now ? "。今の"+p.now : ""); placed.add(p.id); view.show(p,at); view.labelLayout();
       if (!wasLoose) cards.take(p.id,true);
-      count();
+      count(); cards.markDone();
       if (p.now) message(called(p)+"（今の"+p.now+"）");
       else if (!view.labelVisible(p.id)) message(called(p));
       navigator.vibrate?.(12);
@@ -267,7 +268,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       const record = best(year,id,level), improved = finish(year,id,level,state.seconds);
       const gap = record === null ? 0 : record-state.seconds;
       const compare = record === null ? "" : `<p class="stats">${gap > 0 ? "前の" : "自己"}ベスト ${formatTime(record)} ${gap > 0 ? "より "+formatTime(gap)+" 速い" : gap < 0 ? "まで、あと "+formatTime(-gap) : "と同じ"}</p>`;
-      view.showAll(); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
+      view.showAll(); view.zone(""); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>

@@ -256,6 +256,15 @@ test("時代を追う：数・消える年・再生の進み方", () => {
   assert.ok(seconds > 15 && seconds < 23,String(seconds));
 });
 
+test("都道府県ランキングの数は遊ぶ地図と時代を追うの地図に合う", () => {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));
+  const rank: Record<string,[number,number]> = read("./maps/ranking.json"), catalog = read("./maps/2026/catalog.json");
+  assert.equal(Object.keys(rank).length,47);
+  for (const [code,[then,now]] of Object.entries(rank)) { assert.equal(now,catalog["pref-"+code],code); assert.ok(then >= now,code); }
+  const oldest = read("./maps/time/1920.json").objects.pieces.geometries.length, total = Object.values(rank).reduce((n,[then]) => n+then,0);
+  assert.ok(total <= oldest && total >= oldest-5); // つながらない数か所（小笠原島庁）を除いて全部数えている
+});
+
 test("時代を追う：年ごとの地図は次の年の地図へつながる", () => {
   const folder = new URL("./maps/time/",import.meta.url);
   const files = readdirSync(folder).sort().map(name => JSON.parse(readFileSync(new URL(name,folder),"utf8")));

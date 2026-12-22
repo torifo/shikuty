@@ -104,6 +104,11 @@ export function decodeMap(topo: MapFile, id: string) {
   });
   return { pieces, groups: topo.groups, view: topo.view, frame: topo.frame ?? [0,0,...topo.view] as Rect, merc: topo.merc, insets: topo.insets,
     plate: path(merge(topo, collection.geometries))!, slots: path(mesh(topo, collection, (a,b) => a !== b)) ?? "",
+    // ids のピースをまとめた外周だけの線（トレイで選んだ地域を地図で囲む）
+    border: (ids: ReadonlySet<string>) => {
+      const has = (g: object) => ids.has((g as { properties: Properties }).properties.id);
+      return path(mesh(topo, collection, (a,b) => a === b ? has(a) : has(a) !== has(b))) ?? "";
+    },
     // 地方の地図の県境
     borders: path(mesh(topo, collection, (a,b) => a !== b && id.startsWith("region-") && prefOf(a) !== prefOf(b))) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",

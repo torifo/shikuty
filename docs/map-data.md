@@ -99,6 +99,7 @@ cd data-pipeline
 node scripts/build_web_maps.mjs <N03-1920 の .shp ...> 1920 --base --encoding=shiftjis
 # data/interim/base-<年>.msx があると作り直さずにそれを使う。build_web_maps.mjs の base() を直したら、消してから作る
 node scripts/build_time_maps.mjs   # → apps/web/src/maps/time/<年>.json（8 年分で 20 秒ほど）
+node scripts/build_ranking.mjs     # → apps/web/src/maps/ranking.json（都道府県ランキングの数。時代を追うの地図から数える）
 ```
 
 - 全国を市区町村の細かさで 1 年 1 枚にする。元は `build_web_maps.mjs` が作る `data/interim/base-<年>.msx`。1920・1950・1955・1960・2000・2005・2006・2026年の 8 枚。2005年・2006年の版の中身は、実際には 2006年1月1日と 4月1日の時点（無くなった日の分かる市町村の残り方から確かめた）
