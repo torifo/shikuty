@@ -95,4 +95,6 @@ shikuty/
 
 ## ライセンス
 
-コードは [MIT](LICENSE)。地図データ（`apps/web/src/maps/` と `data-pipeline/data/ref/`）は、上の出典を加工したもので、それぞれの利用条件に従う。
+コードの著作権は torifo にあります。無断での利用・改変・再配布はできません。2026年12月23日より前に MIT License で公開した版には、その版のライセンスがそのまま適用されます。
+
+地図データ（`apps/web/src/maps/` と `data-pipeline/data/ref/`）は、上の出典を加工したもので、それぞれの利用条件に従う。
