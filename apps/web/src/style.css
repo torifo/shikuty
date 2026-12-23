@@ -103,10 +103,14 @@ button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .region-name .icon { width:16px; height:16px }
 .region-count { font-variant-numeric:tabular-nums; white-space:nowrap }
 .region-bar { height:6px; border-radius:99px; background:var(--plate); overflow:hidden }
-.rank-entry { width:100%; margin-top:12px; justify-content:space-between }
+.conquest .rank-entry { width:100%; height:auto; min-height:46px; margin-top:12px; padding-block:8px; justify-content:space-between }
 .rank-entry span { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px }
 .rank-entry small { font-size:13px; font-weight:500; color:var(--sub) }
 .rank-entry .icon { width:16px; height:16px; flex:none }
+.conquest.soon ul { grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)) }
+.soon li { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px dashed var(--slot); border-radius:var(--r); color:var(--sub); font-size:14px; font-weight:700 }
+.soon small { display:block; font-size:13px; font-weight:500 }
+.soon .icon { width:18px; height:18px; flex:none }
 /* 都道府県ランキング */
 .rank-body { max-width:760px; margin:0 auto; padding:16px clamp(12px,4vw,24px) calc(32px + env(safe-area-inset-bottom)) }
 .rank-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px }
