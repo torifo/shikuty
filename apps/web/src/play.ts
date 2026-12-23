@@ -1,6 +1,7 @@
-import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, prefNote, type MapData, type Piece } from "./maps.ts";
+import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, prefNote, years, type MapData, type Piece } from "./maps.ts";
+import { areas, areaSets } from "./areas.ts";
 import { mapView } from "./map-view.ts";
-import { best, cleared, configure, finish, progress, save, settings, type Progress } from "./store.ts";
+import { best, cleared, configure, finish, progress, save, settings, unlocked, type Progress } from "./store.ts";
 import { arrange, contains, direction, farArea, formatTime, milliseconds, nearArea, placement, stickGap, type Level, type Point } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { clock } from "./clock.ts";
@@ -87,7 +88,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       if (ghostPoint) moveGhost(pieces.get(ghostId)!,ghostPoint);
       if (!cross.hidden) mark(view.screen(cursorAnchor));
     });
-    const cards = tray(side,ordered,away,placed,id,level,kana,{
+    const cards = tray(side,ordered,away,placed,id,level,kana,areaSets(areas(),id,data.pieces,unlocked(years())),{
       select(key,keyboard) {
         view.selectLoose(null);
         if (key !== selected) {
@@ -303,7 +304,8 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     }
     function complete() {
       done = true; time.stop(); state.seconds = Math.floor(time.seconds());
-      const record = best(year,id,level), improved = finish(year,id,level,state.seconds);
+      const before = unlocked(years()), record = best(year,id,level), improved = finish(year,id,level,state.seconds), now = unlocked(years());
+      const opened = [now.forecast && !before.forecast && "天気予報の地域", now.local && !before.local && "細かい地域"].filter(Boolean);
       const gap = record === null ? 0 : record-state.seconds;
       const compare = record === null ? "" : `<p class="stats">${gap > 0 ? "前の" : "自己"}ベスト ${formatTime(record)} ${gap > 0 ? "より "+formatTime(gap)+" 速い" : gap < 0 ? "まで、あと "+formatTime(-gap) : "と同じ"}</p>`;
       view.showAll(); view.zone(""); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
@@ -312,7 +314,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.passes || turn ? `<p>パス ${state.passes ?? 0} 回</p>` : ""}${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.passes || turn ? `<p>パス ${state.passes ?? 0} 回</p>` : ""}${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}${opened.length ? `<p class="opened">${icon("check")}都道府県の地図を「${opened.join("」「")}」で絞り込めるようになりました</p>` : ""}`;
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (isCity(id)) {
         sheet.querySelector("h2")!.insertAdjacentHTML("afterend",`<p class="result-origin">${year}年の ${pieces.size} 市町村</p>`);

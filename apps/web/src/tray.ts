@@ -1,6 +1,7 @@
 import { mapName, pieceName, prefNote, type Piece } from "./maps.ts";
 import { milliseconds, neighbor, reading, type Level, type Point } from "./rules.ts";
 import { REGIONS } from "./regions.ts";
+import type { AreaSet } from "./areas.ts";
 
 const sideTray = "(min-width:768px), (orientation:landscape) and (max-height:500px)";
 interface Actions {
@@ -11,7 +12,7 @@ interface Actions {
   zone(ids: string[]): void; // 絞り込んでいるピース。絞り込んでいなければ空
 }
 // away は盤面にある（はまった・置きっぱなし）ピースの ID。トレイのカードは消さず隠すので、戻すと元の位置に出る
-export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, placed: ReadonlySet<string>, map: string, level: Level, kana: boolean, actions: Actions, signal: AbortSignal) {
+export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<string>, placed: ReadonlySet<string>, map: string, level: Level, kana: boolean, sets: AreaSet[], actions: Actions, signal: AbortSignal) {
   const byId = new Map(pieces.map(p => [p.id,p]));
   host.innerHTML = '<div class="filters"></div><div class="tray-scroll"><div class="cards" role="listbox" aria-label="ピース"></div><button class="pass" hidden>パス</button><p class="empty" hidden></p></div>';
   const filters = host.querySelector<HTMLElement>(".filters")!, list = host.querySelector<HTMLElement>(".cards")!;
@@ -28,14 +29,21 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   const prefCodes = map.startsWith("region-") ? REGIONS[Number(map.slice(7))-1].prefCodes : [];
   // 地方の地図は都道府県、北海道は振興局（昔の年は支庁）で絞り込む。並びは町村のコード順（市のコードは振興局の順になっていない）
   const townFirst = (id: string) => (/^\d\d[3-9]/.test(id) ? "0" : "1")+id;
-  const groups = prefCodes.length > 1 ? prefCodes.map(code => [code,mapName("pref-"+code)])
+  const base = prefCodes.length > 1 ? prefCodes.map(code => [code,mapName("pref-"+code)])
     : [...new Set([...pieces].sort((a,b) => townFirst(a.id).localeCompare(townFirst(b.id))).flatMap(p => p.subpref ? [p.subpref] : []))].map(area => [area,area.replace(/(総合)?振興局$|国?支庁$/,"")]); // 役所の名前は外して地域の名前だけ見せる
-  const inGroup = (p: Piece, group: string) => p.id.startsWith(group) || p.subpref === group;
-  if (groups.length > 1) {
+  // 解放した分け方は、見出し（optgroup）を付けて後ろに並べる
+  const extra = new Map(sets.flatMap(s => s.groups.map(g => [g.key,g.ids])));
+  const groups = [...(base.length > 1 ? base : []), ...sets.flatMap(s => s.groups.map(g => [g.key,g.label]))];
+  const inGroup = (p: Piece, group: string) => p.id.startsWith(group) || p.subpref === group || !!extra.get(group)?.has(p.id);
+  if (groups.length) {
     const kind = prefCodes.length > 1 ? "都道府県" : "地域";
     select = document.createElement("select"); select.setAttribute("aria-label",kind+"で絞り込み");
     select.add(new Option("すべての"+kind,""));
-    for (const [value,label] of groups) select.add(new Option(label,value));
+    if (base.length > 1) for (const [value,label] of base) select.add(new Option(label,value));
+    for (const s of sets) {
+      const section = document.createElement("optgroup"); section.label = s.name;
+      section.append(...s.groups.map(g => new Option(g.label,g.key))); select.append(section);
+    }
     filters.append(select);
     select.addEventListener("change", () => { pref = select!.value; filter(); zone(); }, {signal});
   }

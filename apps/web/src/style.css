@@ -111,6 +111,11 @@ button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .soon li { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px dashed var(--slot); border-radius:var(--r); color:var(--sub); font-size:14px; font-weight:700 }
 .soon small { display:block; font-size:13px; font-weight:500 }
 .soon .icon { width:18px; height:18px; flex:none }
+.soon .condition { margin-top:2px; font-weight:700; color:var(--main) }
+.soon .open { border:1px solid var(--line); background:var(--card); color:var(--ink) }
+.soon .open .icon { color:var(--ok) }
+.result .opened { display:flex; align-items:center; gap:6px; margin-top:6px; color:var(--ok); font-weight:700 }
+.opened .icon { width:18px; height:18px; flex:none }
 /* 都道府県ランキング */
 .rank-body { max-width:760px; margin:0 auto; padding:16px clamp(12px,4vw,24px) calc(32px + env(safe-area-inset-bottom)) }
 .rank-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px }

@@ -6,7 +6,8 @@ import { feature, neighbors } from "topojson-client";
 import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, type Point, type Polygon } from "./rules.ts";
 import { cropCity, decodeMap } from "./maps.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
-import { best, cleared, configure, conquest, finish, progress, save, settings } from "./store.ts";
+import { best, cleared, configure, conquest, finish, progress, save, settings, unlocked } from "./store.ts";
+import { areaSets, type Areas } from "./areas.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
   for (const [level, limits] of [["easy",[16,16,24,36,75]],["normal",[12,12,18,24,54]],["hard",[9,9,12,14,30]]] as const) {
@@ -143,6 +144,13 @@ test("年が違えば記録は別で、設定は共通。年のない頃の 2026
   finish("2000","japan","easy",30);
   assert.equal(best("2000","japan","easy"),30); assert.equal(best("2026","japan","easy"),77);
   assert.equal(cleared("2000","japan"),1); assert.equal(conquest("2026").prefectures,0);
+  // 解放：全国の完成で天気予報の地域、1 つの年の 47 都道府県で細かい地域。地方の地図の完成は、その県を全部数える
+  assert.deepEqual(unlocked(["2000","2026"]),{forecast:true,local:false,left:47});
+  assert.deepEqual(unlocked(["1950"]),{forecast:false,local:false,left:47});
+  for (let i = 1; i <= 7; i++) finish("2026","region-"+i,"easy",50);
+  assert.deepEqual(unlocked(["2000","2026"]),{forecast:true,local:false,left:8});
+  finish("2026","region-8","hard",50);
+  assert.deepEqual(unlocked(["2026"]),{forecast:true,local:true,left:0});
   // 年を選ぶと、ほかの設定を保ったまま共通の設定に書く
   configure({year:"2000"});
   assert.deepEqual(settings(),{year:"2000",map:"pref-06",level:"hard",kana:true,introduced:true,limit:0,turn:false});
@@ -278,6 +286,21 @@ test("都道府県ランキングの数は遊ぶ地図と時代を追うの地�
   for (const [code,[then,now]] of Object.entries(rank)) { assert.equal(now,catalog["pref-"+code],code); assert.ok(then >= now,code); }
   const oldest = read("./maps/time/1920.json").objects.pieces.geometries.length, total = Object.values(rank).reduce((n,[then]) => n+then,0);
   assert.ok(total <= oldest && total >= oldest-5); // つながらない数か所（小笠原島庁）を除いて全部数えている
+});
+
+test("地域の分け方は、どの年の都道府県の地図でもピースを 1 つも漏らさず、重ねない", () => {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));
+  const all: Areas = read("./maps/areas.json"), both = {forecast:true,local:true};
+  for (const year of ["1950","2000","2026"]) for (const code of Object.keys(all)) {
+    const pieces = read(`./maps/${year}/pref-${code}.json`).objects.pieces.geometries.map((g: any) => g.properties);
+    const sets = areaSets(all,"pref-"+code,pieces,both);
+    if (year === "2026") assert.deepEqual(sets.map(s => s.name),code === "27" || code === "37" ? ["細かい地域"] : ["天気予報の地域","細かい地域"],code);
+    for (const s of sets) {
+      const ids = s.groups.flatMap(g => [...g.ids]);
+      assert.equal(ids.length,pieces.length,`${year} ${code} ${s.name}`); assert.equal(new Set(ids).size,pieces.length);
+    }
+  }
+  assert.deepEqual(areaSets(all,"pref-14",[],{forecast:false,local:false}),[]); assert.deepEqual(areaSets(all,"region-3",[],both),[]);
 });
 
 test("時代を追う：年ごとの地図は次の年の地図へつながる", () => {

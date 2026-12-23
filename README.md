@@ -91,10 +91,13 @@ shikuty/
 - [国土地理院最適化ベクトルタイル](https://github.com/gsi-cyberjapan/optimal_bvmap) — 国道
 - [総務省 全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) — よみがな
 - [総務省 市町村数の変遷](https://www.soumu.go.jp/gapei/gapei2.html) — 「時代を追う」の市町村の数
+- [気象庁 全国の細分区域](https://www.jma.go.jp/jma/kishou/know/saibun/) — 制覇で解放される絞り込みの地域。加工して使用
 - [Wikidata](https://www.wikidata.org/)（CC0） — 昔の市町村のよみがな、合併の日付の一部
 
 ## ライセンス
 
-コードの著作権は torifo にあります。無断での利用・改変・再配布はできません。2026年12月23日までに MIT License で公開した版には、その版のライセンスがそのまま適用されます。
+© 2026 torifo. All rights reserved.
+
+無断での利用・改変・再配布はできません。2026年12月23日までに MIT License で公開した版には、その版のライセンスがそのまま適用されます。
 
 地図データ（`apps/web/src/maps/` と `data-pipeline/data/ref/`）は、上の出典を加工したもので、それぞれの利用条件に従う。

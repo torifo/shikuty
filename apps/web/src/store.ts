@@ -82,3 +82,8 @@ export function conquest(year: string) {
   });
   return { prefectures: done.size, regions };
 }
+// 絞り込みの解放。全国の地図の完成で天気予報の地域、どれか 1 つの年の47都道府県の制覇で細かい地域（left は残りの数）
+export function unlocked(years: string[]) {
+  const left = Math.min(...years.map(year => conquest(year).regions.reduce((n,r) => n + r.total - r.count, 0)));
+  return { forecast: !left || years.some(year => cleared(year, "japan")), local: !left, left };
+}

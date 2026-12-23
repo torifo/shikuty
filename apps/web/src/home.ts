@@ -2,7 +2,7 @@ import { cityIds, counts, isCity, mapName, openMap, regionId, validMap, validYea
 import { mapView, type MapView } from "./map-view.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
-import { best, cleared, configure, conquest, LIMITS, progress, save, settings } from "./store.ts";
+import { best, cleared, configure, conquest, LIMITS, progress, save, settings, unlocked } from "./store.ts";
 import { formatTime, levels, type Level } from "./rules.ts";
 import { icon, mark } from "./icons.ts";
 import { hasRelief } from "./relief.ts";
@@ -14,8 +14,13 @@ function scopeLabel(scope: string, sizes: number[]) {
   return `<b>${scopeNames[scope]}<i>レベル</i></b><small>${min === max ? min : min+"〜"+max}ピース</small>`;
 }
 const descriptions = { easy:"中の境界線が見える。置いた場所から方角を教えます", normal:"外側の形だけ。ピースに名前が出ます", hard:"外側の形だけ。ピースの名前も出ません" };
-// まだ作っていない。見せるだけで押せない
-const upcoming = [["天気予報の地域で絞り込む","長野県なら、北部・中部・南部"],["もっと細かい地域で絞り込む","神奈川県なら、湘南・三浦半島・西湘など"]];
+// 制覇で解放される絞り込み。ここは状態を見せるだけで、使うのは遊ぶ画面のトレイ
+function rewards() {
+  const {forecast,local,left} = unlocked(years());
+  return ([[forecast,"天気予報の地域で絞り込む","長野県なら、北部・中部・南部","全国の地図を完成すると使えます"],
+    [local,"もっと細かい地域で絞り込む","神奈川県なら、湘南・三浦半島・西湘など",`47都道府県を制覇すると使えます（あと ${left}）`]] as const).map(([open,name,example,condition]) =>
+    `<li${open ? ' class="open"' : ""}>${icon(open ? "check" : "lock")}<span>${name}<small>${example}</small><small class="condition">${open ? "県の地図の「すべての地域」から選べます" : condition}</small></span></li>`).join("");
+}
 function segment(name: string, legend: string, values: string[], labels: string[]) {
   return `<fieldset><legend>${legend}</legend><div class="segment" data-group="${name}" style="--columns:${values.length}">${values.map((v,i) =>
     `<label><input type="radio" name="${name}" value="${v}"><span>${labels[i]}</span></label>`).join("")}</div></fieldset>`;
@@ -67,8 +72,8 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     ${segment("limit","制限時間",LIMITS.map(String),LIMITS.map(m => m ? m+"分" : "なし"))}
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
     <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li><a${r.conquered ? ' class="conquered"' : ""} href="#/area/${year}/${r.id}"><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span>${icon("next")}</a></li>`).join("")}</ul><a class="button rank-entry" href="#/rank"><span>都道府県ランキング<small>市区町村の数・1920年から減った数</small></span>${icon("arrow")}</a></section>
-    <section class="conquest soon"><h2>今後解放</h2><ul>${upcoming.map(([name,example]) => `<li>${icon("lock")}<span>${name}<small>${example}</small></span></li>`).join("")}</ul></section>
-    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}国道：「<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>」を加工して作成。市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。合併の日付の一部：<a href="https://www.wikidata.org/">Wikidata</a>。一部の小さな島は省いています。</footer></main>`;
+    <section class="conquest soon"><h2>制覇で解放</h2><ul>${rewards()}</ul></section>
+    <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}国道：「<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>」を加工して作成。市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。合併の日付の一部：<a href="https://www.wikidata.org/">Wikidata</a>。地域の分け方：気象庁「<a href="https://www.jma.go.jp/jma/kishou/know/saibun/">全国の細分区域</a>」を加工して作成。一部の小さな島は省いています。</footer></main>`;
   const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
   const citySelect = root.querySelector<HTMLSelectElement>(".city-select")!;
   let view: MapView | undefined;
