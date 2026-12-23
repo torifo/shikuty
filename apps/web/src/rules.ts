@@ -159,6 +159,19 @@ export function formatTime(seconds: number) {
   return (mins >= 60 ? Math.floor(mins / 60) + ":" + pad(mins % 60) : String(mins)) + ":" + pad(seconds % 60);
 }
 
+// 送る文と絵で使う時間。「12:34」だけでは時刻に見える
+export function spellTime(seconds: number) {
+  const h = Math.floor(seconds/3600), m = Math.floor(seconds%3600/60);
+  return `${h ? h+"時間" : ""}${h || m ? m+"分" : ""}${seconds%60}秒`;
+}
+
+// 結果を送る文。市は「昔いくつだったか」、ほかは「何ピースを組んだか」。year は今の地図なら空
+export function shareText({city,name,year,count,seconds}: { city: boolean; name: string; year: string; count: number; seconds: number }) {
+  const time = spellTime(seconds);
+  return city ? `いまの${name}は、${year}年に${count}の市町村でした\n昔の町や村のピースで組みました（${time}）\n\nあなたの地元は、いくつでしたか`
+    : `${year && year+"年の"}${name}を、${count}ピースで組みました（${time}）`;
+}
+
 // 本番用の CSS は縮めるときに 2600ms を 2.6s に書き換える
 export function milliseconds(time: string) {
   return parseFloat(time) * (/\dms\s*$/.test(time) ? 1 : 1000);

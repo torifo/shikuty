@@ -5,6 +5,7 @@ import { best, cleared, configure, finish, progress, save, settings, unlocked, t
 import { arrange, contains, direction, farArea, formatTime, milliseconds, nearArea, placement, stickGap, type Level, type Point } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { clock } from "./clock.ts";
+import { shareButton } from "./share.ts";
 import { tray } from "./tray.ts";
 
 export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; id:string; level:Level; restart:()=>void}) {
@@ -315,6 +316,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
       sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.passes || turn ? `<p>パス ${state.passes ?? 0} 回</p>` : ""}${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}${opened.length ? `<p class="opened">${icon("check")}都道府県の地図を「${opened.join("」「")}」で絞り込めるようになりました</p>` : ""}`;
+      sheet.querySelector(".result-time")!.before(shareButton(data,level,state.seconds,signal));
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (isCity(id)) {
         sheet.querySelector("h2")!.insertAdjacentHTML("afterend",`<p class="result-origin">${year}年の ${pieces.size} 市町村</p>`);

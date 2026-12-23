@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { geoPath } from "d3";
 import { feature, neighbors } from "topojson-client";
-import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, type Point, type Polygon } from "./rules.ts";
+import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, shareText, type Point, type Polygon } from "./rules.ts";
 import { cropCity, decodeMap } from "./maps.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
 import { best, cleared, configure, conquest, finish, progress, save, settings, unlocked } from "./store.ts";
@@ -323,4 +323,10 @@ test("時代を追う：年ごとの地図は次の年の地図へつながる",
       assert.equal(Object.keys(file.frames).filter(key => key.startsWith("pref-")).length,47);
     }
   });
+});
+
+test("結果を送る文は、市では昔の市町村の数、ほかではピースの数と年を書く", () => {
+  assert.equal(shareText({city:true,name:"岡山市",year:"1950",count:70,seconds:754}),"いまの岡山市は、1950年に70の市町村でした\n昔の町や村のピースで組みました（12分34秒）\n\nあなたの地元は、いくつでしたか");
+  assert.equal(shareText({city:false,name:"長野県",year:"",count:77,seconds:65}),"長野県を、77ピースで組みました（1分5秒）");
+  assert.equal(shareText({city:false,name:"長野県",year:"1950",count:382,seconds:3600}),"1950年の長野県を、382ピースで組みました（1時間0分0秒）");
 });

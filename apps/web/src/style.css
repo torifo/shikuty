@@ -331,6 +331,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .result h2 { font-size:22px; padding-right:34px; word-break:keep-all; overflow-wrap:anywhere }
 .result p { font-size:14px; color:var(--sub) }
 .result .result-time { font-size:24px; color:var(--ink) }
+.result .share { float:right; margin:4px 0 0 12px; font-size:14px } /* 時間の右の空きに置き、枠の高さを増やさない */
 .result .best-badge { display:inline-block; padding:3px 10px; border-radius:var(--r); background:var(--coral-paper); color:var(--accent-ink); font-size:13px }
 .result .next { width:100%; margin:10px 0 6px; flex-direction:column; gap:0; line-height:1.25 }
 .result-sub > * { flex:1; font-size:14px }
