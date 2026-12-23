@@ -29,7 +29,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   // 地方の地図は都道府県、北海道は振興局（昔の年は支庁）で絞り込む。並びは町村のコード順（市のコードは振興局の順になっていない）
   const townFirst = (id: string) => (/^\d\d[3-9]/.test(id) ? "0" : "1")+id;
   const groups = prefCodes.length > 1 ? prefCodes.map(code => [code,mapName("pref-"+code)])
-    : [...new Set([...pieces].sort((a,b) => townFirst(a.id).localeCompare(townFirst(b.id))).flatMap(p => p.subpref ? [p.subpref] : []))].map(area => [area,area.replace(/(総合)?振興局$|支庁$/,"")]); // 役所の名前は外して地域の名前だけ見せる
+    : [...new Set([...pieces].sort((a,b) => townFirst(a.id).localeCompare(townFirst(b.id))).flatMap(p => p.subpref ? [p.subpref] : []))].map(area => [area,area.replace(/(総合)?振興局$|国?支庁$/,"")]); // 役所の名前は外して地域の名前だけ見せる
   const inGroup = (p: Piece, group: string) => p.id.startsWith(group) || p.subpref === group;
   if (groups.length > 1) {
     const kind = prefCodes.length > 1 ? "都道府県" : "地域";
