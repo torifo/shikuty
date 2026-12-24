@@ -27,6 +27,8 @@ docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --pull neve
 
 ## API のビルド＆デプロイ
 
+画面が使わないので、2026年12月25日から本番では動かしていない（データは `shikuty_pgdata_prod` に残してある）。動かすときは `docker compose -f docker-compose.prod.yml --profile api up -d api`。
+
 出し方は Web と同じで、`apps/api` から `ghcr.io/torifo/shikuty-api` を作って送り、`api` を入れ替える。Ruby の版は `.ruby-version` と `Dockerfile` の 2 か所をそろえる。
 
 ## インフラ構成
@@ -36,7 +38,7 @@ Internet
   └── nginx-proxy + acme-companion (Let's Encrypt)
         └── shikuty-web  (Nginx 静的配信)
 
-外に出さない
+ふだんは動かさない（動かしても外に出さない）
   shikuty-api  (Rails API)
     └── shikuty-db-prod (PostGIS 16-3.5)
 ```

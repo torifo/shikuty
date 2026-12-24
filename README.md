@@ -54,7 +54,7 @@
 | 地図データ | Node.js・mapshaper・Python（uv） |
 | 本番 | Docker・nginx |
 
-`apps/api` に Rails 7.2 と PostGIS の API もあるが、いまの画面は使っていない。
+`apps/api` に Rails 7.2 と PostGIS の API もあるが、画面は使っておらず、本番でも動かしていない。
 
 ## 手元で動かす
 
@@ -101,4 +101,14 @@ shikuty/
 
 無断での利用・改変・再配布はできません。2026年12月23日までに MIT License で公開した版には、その版のライセンスがそのまま適用されます。
 
-地図データ（`apps/web/src/maps/` と `data-pipeline/data/ref/`）は、上の出典を加工したもので、それぞれの利用条件に従う。
+### 年代別の地図データ
+
+市町村の形のデータ（`apps/web/src/maps/<年>/*.json` と `apps/web/src/maps/time/*.json`）は、出典を書けば誰でも使える。直したものを配ることも、商用で使うこともできる。
+
+> 「国土数値情報（行政区域データ）」（国土交通省）（https://nlftp.mlit.go.jp/ksj/ ）を加工して作成（シクティ／torifo）
+
+1920〜2006年の版は国土数値情報の[「商用可」の条件](https://nlftp.mlit.go.jp/ksj/other/agreement_02.html)、2026年版は CC BY 4.0 で、配り直すときはその条件も一緒に伝える。画面用に細かい形を省いているので、正確な境界が要るときは[元のデータ](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html)か、CODH の[歴史的行政区域データセット](https://geoshape.ex.nii.ac.jp/city/)を使う。
+
+昔の市町村の読みと、今のどの市区町村に当たるかの表は、[kyushichoson](https://github.com/torifo/kyushichoson) で CSV にして配っている。
+
+そのほかの地図データ（地形・国道・湖など）と `data-pipeline/data/ref/` は、上の出典を加工したもので、それぞれの利用条件に従う。

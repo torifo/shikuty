@@ -34,7 +34,7 @@ node scripts/build_web_maps.mjs <N03-20260101.geojson のパス> 2026
 - 年の足し方：`node scripts/build_web_maps.mjs <N03 ...> 2000 --now=<今の N03> --date=2000年10月1日`。県ごとのファイルしか無い年は 47 本を並べて渡す（shp の文字コードは `--encoding=shiftjis`）
 - `--now` を付けると、昔の自治体が今のどの市区町村といちばん広く重なるかを `to`（今のコード）と `now`（名前が違うときの今の名前）に入れ、画面で「今の〇〇市」を添える。よみがなが無い昔の自治体は漢字のままで、スクリプトが一覧を出す
 - 昔の年には「今の市」の遊びが出る。今の 1 つの市に入る昔の市町村だけを県の地図から切り出し（`maps.ts` の `cropCity`）、完成すると昔の境界が消える。2 つ以上の市町村からできた市が `catalog.json` に `city-<今のコード>` で入る
-- 昔の市町村の読みは `data/ref/past_yomi.json`。[Wikidata](https://www.wikidata.org/)（CC0）の「廃止された市町村」を県・郡・名前で突き合わせ、残りは今の名前や同じ郡の読みから補った。確かでないもの（1950年の 828）は漢字のまま
+- 昔の市町村の読みは `data/ref/past_yomi.json`。[Wikidata](https://www.wikidata.org/)（CC0）の「廃止された市町村」を県・郡・名前で突き合わせ、残りは今の名前や同じ郡の読みから補った。それでも決まらないものは、3 つの AI モデルの答えがそろった読みを入れ（1950年の約 190・2000年の約 100）、そろわないもの（1950年の 828）は漢字のまま。AI の読みを除いた表は [kyushichoson](https://github.com/torifo/kyushichoson)
 - 県をまたいで合併した町村は、合併先の県のファイルの `context` に `to` を持って入る（「今の市」に切り出すとピースになる）
 - 北海道（`pref-01`・`region-1`）のピースは、振興局（昔の年は支庁、N03 の `N03_002`）を `subpref` に持つ。トレイの「地域で絞り込み」に使う
 - 制覇で解放される絞り込みの地域は `apps/web/src/maps/areas.json`。気象庁の[区分の一覧](https://www.jma.go.jp/bosai/common/const/area.json)から `node data-pipeline/scripts/build_areas.mjs <area.json>` で作る（天気予報の区分と、市町村等をまとめた地域）。2 つ以上に分かれている 23 の市町村は役所のある方、北方領土の 6 村は「北方領土」に入れた。昔の町村は `to`（今の市区町村）で分ける。[利用の決まり](https://www.jma.go.jp/jma/kishou/info/coment.html)は公共データ利用規約（第1.0版）

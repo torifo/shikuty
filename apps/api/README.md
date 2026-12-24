@@ -1,6 +1,6 @@
 # シクティの API
 
-市区町村の一覧と TopoJSON を返す Rails 7.2 の API。いまの画面（`apps/web`）は使っていないので、本番では外に出さない（`apps/web/nginx.conf` が `/api` を渡さない）。データは 2024年版の N03。
+市区町村の一覧と TopoJSON を返す Rails 7.2 の API。いまの画面（`apps/web`）は使っていないので、本番では動かしていない。動かしても外には出ない（`apps/web/nginx.conf` が `/api` を渡さない）。データは 2024年版の N03。
 
 ## 動かす
 
