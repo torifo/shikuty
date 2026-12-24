@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      db:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: shikuty
+          POSTGRES_PASSWORD: shikuty
+          POSTGRES_DB: shikuty_test
+        ports:
+          - 54321:5432
+        options: >-
+          --health-cmd "pg_isready -U shikuty -d shikuty_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RAILS_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          working-directory: apps/api
+          bundler-cache: true
+      - run: bin/rails db:schema:load
+      - run: bundle exec rspec
+      - run: bin/rubocop -f github
+      # Rails 7.2 のサポート終了（EOLRails）は分かっているので、ここでは落とさない
+      - run: bundle exec brakeman --no-pager --except EOLRails
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

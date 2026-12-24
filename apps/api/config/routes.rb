@@ -4,8 +4,8 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       # メタデータAPI
-      resources :prefectures, only: [:index, :show], param: :code
-      resources :municipalities, only: [:index, :show], param: :code
+      resources :prefectures, only: [ :index, :show ], param: :code
+      resources :municipalities, only: [ :index, :show ], param: :code
 
       # TopoJSON静的ファイル配信
       namespace :topojson do

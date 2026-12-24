@@ -1,0 +1,45 @@
+# 週 1 回、細かい版の更新は種類ごとに 1 本の PR にまとめる。大きな版の更新は 1 つずつ PR になる
+version: 2
+updates:
+  - package-ecosystem: bundler
+    directories:
+      - "/apps/api"
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [ minor, patch ]
+  - package-ecosystem: npm
+    directories:
+      - "/apps/web"
+      - "/data-pipeline"
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [ minor, patch ]
+  - package-ecosystem: pip
+    directories:
+      - "/data-pipeline"
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [ minor, patch ]
+  - package-ecosystem: docker
+    directories:
+      - "/apps/api"
+      - "/apps/web"
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [ minor, patch ]
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [ minor, patch ]

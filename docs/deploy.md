@@ -25,6 +25,10 @@ docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --pull neve
 
 出す前の確認は、開発サーバーではなく `npm run build` したもの（`npm run preview`）で行う。CSS を縮める処理で値の書き方が変わるため。
 
+## API のビルド＆デプロイ
+
+出し方は Web と同じで、`apps/api` から `ghcr.io/torifo/shikuty-api` を作って送り、`api` を入れ替える。Ruby の版は `.ruby-version` と `Dockerfile` の 2 か所をそろえる。
+
 ## インフラ構成
 
 ```
