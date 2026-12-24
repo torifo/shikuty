@@ -1,6 +1,6 @@
 # シクティの API
 
-市区町村の一覧と TopoJSON を返す Rails 7.2 の API。いまの画面（`apps/web`）は使っていない。データは 2024年版の N03。
+市区町村の一覧と TopoJSON を返す Rails 7.2 の API。いまの画面（`apps/web`）は使っていないので、本番では外に出さない（`apps/web/nginx.conf` が `/api` を渡さない）。データは 2024年版の N03。
 
 ## 動かす
 
@@ -24,7 +24,7 @@ bundle exec rspec
 GET /api/v1/prefectures                 # 都道府県一覧
 GET /api/v1/prefectures/:code           # 都道府県詳細
 
-GET /api/v1/municipalities              # 市区町村一覧（?prefecture_code=XX）
+GET /api/v1/municipalities              # 市区町村一覧（?prefecture_code=XX&page=1&per=50、per は 200 まで）
 GET /api/v1/municipalities/:code        # 市区町村詳細
 
 GET /api/v1/topojson/japan              # 全国TopoJSON

@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: shikuty
       POSTGRES_DB: shikuty_development
     ports:
-      - "54321:5432"
+      - "127.0.0.1:54321:5432"
     volumes:
       - shikuty_pgdata:/var/lib/postgresql/data
     healthcheck:

@@ -34,9 +34,11 @@ docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --pull neve
 ```
 Internet
   └── nginx-proxy + acme-companion (Let's Encrypt)
-        ├── shikuty-web  (Nginx 静的配信)
-        └── shikuty-api  (Rails API)
-              └── shikuty-db-prod (PostGIS 16-3.5)
+        └── shikuty-web  (Nginx 静的配信)
+
+外に出さない
+  shikuty-api  (Rails API)
+    └── shikuty-db-prod (PostGIS 16-3.5)
 ```
 
 API が返す TopoJSON は VPS の `/opt/shikuty/data/topojson/` に置き、API のコンテナに読み取り専用でつなぐ。

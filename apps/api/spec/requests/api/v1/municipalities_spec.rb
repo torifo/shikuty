@@ -42,6 +42,28 @@ RSpec.describe "Api::V1::Municipalities", type: :request do
       expect(json["municipalities"].length).to eq(1)
       expect(json["municipalities"][0]["code"]).to eq("13101")
     end
+
+    it "caps per, and never fails on zero" do
+      { "100000" => 200, "200" => 200, "0" => 1, "-5" => 1, "1" => 1 }.each do |per, expected|
+        get "/api/v1/municipalities", params: { per: per }
+
+        expect(response).to have_http_status(:ok)
+        expect(JSON.parse(response.body)["meta"]).to eq("total" => 2, "page" => 1, "per" => expected)
+      end
+    end
+
+    it "does not read the shapes, which are heavy and not in the response" do
+      queries = []
+      record = ->(*, payload) { queries << payload[:sql] }
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+        get "/api/v1/municipalities"
+        get "/api/v1/municipalities/13101"
+      end
+
+      expect(response).to have_http_status(:ok)
+      expect(queries.grep(/municipalities/)).not_to be_empty
+      expect(queries.grep(/geom|municipalities"\.\*/)).to be_empty
+    end
   end
 
   describe "GET /api/v1/municipalities/:code" do

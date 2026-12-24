@@ -3,13 +3,13 @@ module Api
     class MunicipalitiesController < ApplicationController
       # GET /api/v1/municipalities?prefecture_code=13
       def index
-        municipalities = Municipality.ordered
+        municipalities = Municipality.without_shapes.ordered
 
         if params[:prefecture_code].present?
           municipalities = municipalities.by_prefecture(params[:prefecture_code])
         end
 
-        municipalities = municipalities.page(params[:page]).per(params[:per] || 50)
+        municipalities = municipalities.page(params[:page]).per(params.fetch(:per, 50).to_i.clamp(1, 200))
 
         render json: MunicipalityBlueprint.render(
           municipalities,
@@ -25,7 +25,7 @@ module Api
 
       # GET /api/v1/municipalities/:code
       def show
-        municipality = Municipality.find_by!(code: params[:code])
+        municipality = Municipality.without_shapes.find_by!(code: params[:code])
 
         render json: MunicipalityBlueprint.render(
           municipality,
