@@ -10,7 +10,7 @@
 | 国道 | `build_roads.py` | `2026/road/` | `roads.ts` |
 | 時代を追う | `build_time_maps.mjs` | `time/*.json` | `time-map.ts`・`time-rules.ts` |
 
-Node.js v22（v24 と v26 では mapshaper が `.msx` を書き出せない）と [uv](https://docs.astral.sh/uv/) が要る。参照データ（よみがな・合併の日付・湖の一覧）は `data-pipeline/data/ref/` にある。取ったデータと途中のデータ（`data/dem`・`data/interim`）は git に入れない。`scripts/01〜08` は API 用で、画面には使わない（[apps/api](../apps/api/README.md)）。
+Node.js v22（v24 と v26 では mapshaper が `.msx` を書き出せない）と [uv](https://docs.astral.sh/uv/) が要る。参照データ（よみがな・合併の日付・湖の一覧）は `data-pipeline/data/ref/` にある。取ったデータと途中のデータ（`data/dem`・`data/interim`）は git に入れない。mapshaper は 0.6.113 のまま使う（0.8.29 で作り直すと形が変わり、青森県の地図は縮尺も変わる）。弱点のある中の部品は `package.json` の `overrides` で直った版にしている。`scripts/01〜08` は API 用で、画面には使わない（[apps/api](../apps/api/README.md)）。
 
 ## 遊ぶ地図
 
