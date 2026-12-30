@@ -29,7 +29,7 @@ function route() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
     if (kind === "home") void renew();
-    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "日本地図ジグソーパズル | シクティ" : kind === "rank" ? "都道府県ランキング | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
+    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "都道府県・市区町村の日本地図パズル（無料・ブラウザ）｜シクティ" : kind === "rank" ? "都道府県ランキング | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
     cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "area" ? area.mount(root,{year,id}) : kind === "time" ? time.mount(root,{id,restart:route}) : kind === "rank" ? rank.mount(root,{kind:ranked?.[1] === "lost" ? "lost" : "now"}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!, same = era ? root.querySelector<HTMLElement>('[data-year][aria-pressed="true"]') : null;
