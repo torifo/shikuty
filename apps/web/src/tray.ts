@@ -83,7 +83,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     }
     const empty = host.querySelector<HTMLElement>(".empty")!;
     empty.hidden = !!ids.length;
-    empty.textContent = away.size === pieces.length ? "残りは地図の上にあります" : search ? "見つかりません。よみがなでも探せます" : "この地域の残りは地図の上にあります";
+    empty.textContent = away.size === pieces.length ? "残りは地図の上にあります" : query ? "見つかりません。よみがなでも探せます" : "この地域の残りは地図の上にあります";
   }
   function choose(id: string | null, keyboard = false) {
     if (id) exits.get(id)?.(); // 山へ戻している途中のカードをまた出すときは、先に動きを片付ける

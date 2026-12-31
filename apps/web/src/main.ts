@@ -7,21 +7,24 @@ import * as area from "./area.ts";
 import * as rank from "./rank.ts";
 import * as quiz from "./quiz.ts";
 import { LEGACY_YEAR, latestYear, lookable, mapName, mapTitle, validMap, validYear, yearLabel } from "./maps.ts";
-import { levels, type Level } from "./rules.ts";
+import type { Level } from "./rules.ts";
+import { savedLevel } from "./store.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 let cleanup: (() => void) | undefined, version = 0, shown = "";
 function route() {
-  // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>、#/area/<年>/<地方の番号>、#/quiz/<年>/<地図>（今の年だけ）。年の無い形は 2026 として開く
+  // #/play/<年>/<地図>[/<難易度>]、#/look/<年>/<地図>、#/area/<年>/<地方の番号>、#/quiz/<年>/<地図>（今の年だけ）。年の無い形は 2026 として開く
   const match = /^#\/(play|look|area|quiz)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
   const ages = /^#\/time(?:\/((?:pref|region)-\d+))?$/.exec(location.hash); // #/time は全国、#/time/<地図> は県と地方
   const year = match?.[2] ?? LEGACY_YEAR;
-  const valid = match && (match[1] === "area" ? validYear(year) && /^[1-8]$/.test(match[3]) && !match[4] : match[1] === "quiz" ? year === latestYear() && validMap(year, match[3]) && !match[4] : match[1] === "play" ? validMap(year, match[3]) && levels.includes(match[4] as Level) : lookable(year, match[3]) && !match[4]);
+  const valid = match && (match[1] === "area" ? validYear(year) && /^[1-8]$/.test(match[3]) && !match[4] : match[1] === "quiz" ? year === latestYear() && validMap(year, match[3]) && !match[4] : match[1] === "play" ? validMap(year, match[3]) && !!(match[2] || match[4]) : lookable(year, match[3]) && !match[4]);
   const past = ages && validMap(latestYear(), ages[1] ?? "japan");
   const ranked = /^#\/rank(?:\/(lost))?$/.exec(location.hash); // #/rank は都道府県ランキング、#/rank/lost は 1920年から減った数
   if (!valid && !past && !ranked && location.hash !== "#/") history.replaceState(null,"","#/");
   const kind = valid ? match[1] : past ? "time" : ranked ? "rank" : "home", id = valid ? (match[1] === "area" ? "area-" : "")+match[3] : past ? ages[1] ?? "japan" : "japan";
-  const level = valid ? match[4] as Level : "easy";
+  const level = valid && kind === "play" ? (match[4] as Level | undefined) ?? savedLevel() ?? "easy" : "easy";
+  // 戻ったときも同じ難易度の続きを開くため。
+  if (valid && kind === "play" && !match[4]) history.replaceState(history.state,"",location.hash+"/"+level);
   const current = ++version;
   const era = location.hash === shown && document.activeElement?.closest("[data-year]"); // ホームで年を替えただけなら、押した年のボタンに戻す
   shown = location.hash;

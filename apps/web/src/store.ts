@@ -27,10 +27,16 @@ function write(key: string, value: unknown) {
   } catch { /* Storage can be unavailable even after a successful read. */ }
 }
 const slot = (year: string, key: string) => "shikuty:" + year + ":" + key;
+function savedSettings() {
+  return (read(SETTINGS) ?? read(LEGACY_SETTINGS)) as Partial<Settings> | null;
+}
+export function savedLevel(s = savedSettings()): Level | null {
+  return s?.level && levels.includes(s.level) ? s.level : null;
+}
 export function settings(): Settings {
-  const s = (read(SETTINGS) ?? read(LEGACY_SETTINGS)) as Partial<Settings> | null;
+  const s = savedSettings();
   return { year: typeof s?.year === "string" ? s.year : "",
-    map: typeof s?.map === "string" ? s.map : "japan", level: levels.includes(s?.level as Level) ? s!.level! : "normal",
+    map: typeof s?.map === "string" ? s.map : "japan", level: savedLevel(s) ?? "normal",
     kana: s?.kana === true, introduced: s?.introduced === true, limit: LIMITS.includes(s?.limit as number) ? s!.limit! : 0, turn: s?.turn === true };
 }
 export function configure(change: Partial<Settings>) { write(SETTINGS, { ...settings(), ...change }); }

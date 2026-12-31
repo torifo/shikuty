@@ -219,24 +219,24 @@ function prefPage(p: Pref) {
     body: `<div class="top"><div>
 ${heading(1, `${p.name}の${kind}パズル`)}
 <p>${p.name}の ${n} ${p.unit}（${p.kinds.map(k => `${k.kind} ${k.n}`).join("・")}）のピースを、地図の正しい場所に置いて組み立てます。無料・登録なしで、ブラウザですぐ遊べます。</p>
-<div class="go"><a class="first" href="/#/play/${NOW}/${key}/easy">${p.name}のパズルを始める</a><a href="/#/quiz/${NOW}/${key}">場所当てクイズ</a><a href="/#/look/${NOW}/${key}">完成した地図を見る</a></div>
+<div class="go"><a class="first" href="/#/play/${NOW}/${key}">${p.name}のパズルを始める</a><a href="/#/quiz/${NOW}/${key}">場所当てクイズ</a><a href="/#/look/${NOW}/${key}">完成した地図を見る</a></div>
 <p>1920年に ${p.then} あった${kind}は、いま ${n}。${p.lost > 0 ? `差し引き ${p.lost} 減り、減った数は全国で ${p.lostRank} 番目です。` : ""}<a href="/#/time/${key}">合併で境目が変わる様子を見る</a></p>${p.code === "01" ? `\n<p class="note">北方領土の 6 村を含みます。</p>` : ""}${p.wards.length ? `\n<p class="note">政令指定都市は、区に分けず 1 つに数えています。区は<a href="#wards">市ごとのパズル</a>で組めます。</p>` : ""}
 </div>${drawMap(p.code, read<MapFile>(`${NOW}/${key}.json`), `${p.name}の${kind}の地図`)}</div>
 ${p.wards.length ? `<section id="wards">${heading(2, `${p.wards.map(w => w.name).join("・")}の区のパズル`)}
 <p>${p.wards.length > 1 ? "それぞれの市" : p.wards[0].name}だけの地図で、区のピースを組み立てます。</p>
-<div class="go">${p.wards.map(w => `<a href="/#/play/${NOW}/ward-${w.id}/easy">${w.name}の ${w.towns.length} 区を組む</a>`).join("")}</div>
+<div class="go">${p.wards.map(w => `<a href="/#/play/${NOW}/ward-${w.id}">${w.name}の ${w.towns.length} 区を組む</a>`).join("")}</div>
 ${p.wards.map(w => `${heading(3, `${w.name}の ${w.towns.length} 区と読み方`)}
 <ul class="list names">${w.towns.map(t => `<li>${text(t.name)}<small>${text(t.yomi)}</small></li>`).join("")}</ul>`).join("\n")}</section>` : ""}
 ${playable.length ? `${heading(2, "昔の町や村で、今の市を組む")}
 <p>${lead.name}のある場所には、1950年には ${olds(lead.id).length} の市町村がありました。昔の市町村のピースで、今の 1 つの市や町を組むパズルもあります。</p>
-<ul class="list">${playable.map(t => `<li><a href="/#/play/${PAST}/city-${t.id}/easy">${t.name}<small>${p.cityMaps["city-" + t.id]} ピース</small></a></li>`).join("")}</ul>` : ""}
+<ul class="list">${playable.map(t => `<li><a href="/#/play/${PAST}/city-${t.id}">${t.name}<small>${p.cityMaps["city-" + t.id]} ピース</small></a></li>`).join("")}</ul>` : ""}
 ${heading(2, `${p.name}の${kind}の読み方と、1950年の${kind}`)}
 <p>いまの ${n} ${p.unit}の範囲には、1950年10月1日の時点で ${total} の市区町村がありました。昔の市区町村は、いまの区域でいちばん広く重なる所に入れています。</p>${endings(p.now) && `\n<p>${text(endings(p.now))}</p>`}
 ${groups.map(g => `${heading(3, g.name)}
 <table><thead><tr><th scope="col">いま</th><th scope="col">読み方</th><th scope="col">1950年の市区町村</th></tr></thead><tbody>${g.towns.map(row).join("")}</tbody></table>`).join("\n")}
 ${heading(2, REGIONS[p.region].name === "北海道" ? "ほかの都道府県" : `${REGIONS[p.region].name}のほかの都道府県`)}
 ${prefList(REGIONS[p.region].prefCodes.length > 1 ? REGIONS[p.region].prefCodes.filter(c => c !== p.code) : ["02", "05", "03"], p.maps)}
-<div class="go"><a href="/pref/">47 都道府県の一覧</a><a href="/#/play/${NOW}/region-${p.region + 1}/easy">${REGIONS[p.region].name}をまとめて組む（${p.maps["region-" + (p.region + 1)]} ピース）</a></div>`,
+<div class="go"><a href="/pref/">47 都道府県の一覧</a><a href="/#/play/${NOW}/region-${p.region + 1}">${REGIONS[p.region].name}をまとめて組む（${p.maps["region-" + (p.region + 1)]} ピース）</a></div>`,
   });
 }
 
@@ -251,11 +251,11 @@ function indexPage(all: Pref[]) {
     crumbs: [["シクティ", "/"], ["都道府県の一覧", "/pref/"]],
     body: `${heading(1, "市区町村パズル：47 都道府県の一覧")}
 <p>都道府県を選ぶと、その市区町村のパズルと、読み方・1950年の市区町村の一覧が開きます。全国で ${n} の市区町村があります。政令指定都市は 1 つ、東京の 23 区は 1 区ずつ数え、北海道は北方領土の 6 村を含みます。</p>
-<div class="go"><a class="first" href="/#/play/${NOW}/japan/easy">47 都道府県のパズルを始める</a><a href="/#/time">1920年からの合併を見る</a></div>
+<div class="go"><a class="first" href="/#/play/${NOW}/japan">47 都道府県のパズルを始める</a><a href="/#/time">1920年からの合併を見る</a></div>
 ${heading(2, "政令指定都市の区")}
 <p>20 の政令指定都市は、市ごとの地図で区を組めます。</p>
-<ul class="list">${all.flatMap(p => p.wards).map(w => `<li><a href="/#/play/${NOW}/ward-${w.id}/easy">${w.name}<small>${w.towns.length} 区</small></a></li>`).join("")}</ul>
-${REGIONS.map((r, i) => `${heading(2, r.name)}\n${prefList(r.prefCodes, maps)}${r.prefCodes.length > 1 ? `\n<div class="go"><a href="/#/play/${NOW}/region-${i + 1}/easy">${r.name}をまとめて組む（${maps["region-" + (i + 1)]} ピース）</a></div>` : ""}`).join("\n")}`,
+<ul class="list">${all.flatMap(p => p.wards).map(w => `<li><a href="/#/play/${NOW}/ward-${w.id}">${w.name}<small>${w.towns.length} 区</small></a></li>`).join("")}</ul>
+${REGIONS.map((r, i) => `${heading(2, r.name)}\n${prefList(r.prefCodes, maps)}${r.prefCodes.length > 1 ? `\n<div class="go"><a href="/#/play/${NOW}/region-${i + 1}">${r.name}をまとめて組む（${maps["region-" + (i + 1)]} ピース）</a></div>` : ""}`).join("\n")}`,
   });
 }
 

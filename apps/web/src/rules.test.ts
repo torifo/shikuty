@@ -7,7 +7,7 @@ import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains,
 import { cropCity, decodeMap, isWards, prefOf } from "./maps.ts";
 import { WARD_CITIES } from "./ward-cities.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
-import { best, cleared, configure, conquest, finish, progress, quizBest, quizDone, save, settings, unlocked } from "./store.ts";
+import { best, cleared, configure, conquest, finish, progress, quizBest, quizDone, save, savedLevel, settings, unlocked } from "./store.ts";
 import { areaSets, type Areas } from "./areas.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
@@ -105,10 +105,13 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   }});
   const Y = "2026", map = "pref-06", level = "hard", game = {order:["b","a","c"],placed:["a"],loose:{b:[1,2]},seconds:62.375,hints:2};
   assert.deepEqual(settings(),{year:"",map:"japan",level:"normal",kana:false,introduced:false,limit:0,turn:false});
+  assert.equal(savedLevel(),null);
+  values.set("shikuty:settings","{"); assert.equal(savedLevel(),null);
+  values.set("shikuty:settings",JSON.stringify({level:"bad"})); assert.equal(savedLevel(),null);
   configure({limit:10,turn:true}); assert.deepEqual([settings().limit,settings().turn],[10,true]);
   configure({limit:7 as 10}); assert.equal(settings().limit,0);
   configure({level:"easy"}); assert.equal(settings().level,"easy");
-  configure({map,level,kana:true}); assert.equal(settings().kana,true);
+  configure({map,level,kana:true}); assert.equal(settings().kana,true); assert.equal(savedLevel(),"hard");
   save(Y,map,level,game); assert.deepEqual(progress(Y,map,level,["a","b","c"]),game);
   assert.equal(progress(Y,map,"easy"),null); assert.equal(progress(Y,map,level,["a","c"]),null);
   const gameKey = [...values.keys()].find(k => k.includes("game:"))!;
@@ -151,6 +154,7 @@ test("年が違えば記録は別で、設定は共通。年のない頃の 2026
   // v1.2.0 までの保存（年は 2026 だけで、設定も 2026 の中にあった）
   values.set("shikuty:2026:settings",JSON.stringify({map:"pref-06",level:"hard",kana:true,introduced:true}));
   values.set("shikuty:2026:game:japan:easy",JSON.stringify(game)); values.set("shikuty:2026:best:japan:easy","77");
+  assert.equal(savedLevel(),"hard");
   assert.deepEqual(settings(),{year:"",map:"pref-06",level:"hard",kana:true,introduced:true,limit:0,turn:false});
   assert.deepEqual(progress("2026","japan","easy"),game); assert.equal(best("2026","japan","easy"),77);
   assert.equal(best("2000","japan","easy"),null); assert.equal(progress("2000","japan","easy"),null);

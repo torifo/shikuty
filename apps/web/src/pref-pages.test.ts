@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { buildPages, framesOf } from "../pref-pages.ts";
 import { PREFECTURES } from "./prefectures.ts";
-import { levels } from "./rules.ts";
 
 const SITE = "https://shikuty.opus.riumu.net";
 const json = (path: string) => JSON.parse(readFileSync(new URL("./maps/" + path, import.meta.url), "utf-8"));
@@ -36,17 +35,17 @@ test("都道府県のページ：題名・説明文・見出しがほかのペ�
 });
 
 test("都道府県のページ：リンク先の地図とページが実在する", () => {
+  for (const [path, html] of pages) assert.doesNotMatch(html, /\/easy"/, path);
   const maps = new Map(["1950", "2026"].map(year => [year, catalog(year)]));
   for (const [path, html] of pages) for (const href of all(html, /href="(\/(?!\/)[^"]*)"/g)) {
     const at = path + " → " + href;
     if (href.startsWith("/pref/")) { assert.ok(pages.has(href), at); continue; }
     if (!href.startsWith("/#/")) { assert.ok(href === "/" || existsSync(new URL("../public" + href, import.meta.url)), at); continue; }
-    const time = /^\/#\/time(?:\/((?:pref|region)-\d+))?$/.exec(href), map = /^\/#\/(play|look|quiz)\/(\d{4})\/([a-z0-9-]+)(?:\/([a-z]+))?$/.exec(href);
+    const time = /^\/#\/time(?:\/((?:pref|region)-\d+))?$/.exec(href), map = /^\/#\/(play|look|quiz)\/(\d{4})\/([a-z0-9-]+)$/.exec(href);
     assert.ok(time || map, at);
     const year = map?.[2] ?? "2026", id = map?.[3] ?? time?.[1] ?? "japan";
     assert.ok(Object.hasOwn(maps.get(year) ?? {}, id), at);
     assert.ok(existsSync(new URL(`./maps/${year}/${id.startsWith("city-") ? "pref-" + id.slice(5, 7) : id}.json`, import.meta.url)), at);
-    if (map) assert.equal(map[1] === "play" ? levels.includes(map[4] as typeof levels[number]) : map[4] === undefined, true, at);
   }
   const linked = new Set(all(pages.get("/pref/")!, /href="(\/pref\/[a-z]+\/)"/g));
   assert.deepEqual([...linked].sort(), prefPages.map(p => p.path).sort());
@@ -91,7 +90,7 @@ test("都道府県のページ：政令市の区は、市のある 15 道府県�
   const names = owners.flatMap(p => all(p.html, /<ul class="list names">(.*?)<\/ul>/g).flatMap(list => all(list, /<li>([^<]+区)<small>[ぁ-ん]+く<\/small>/g)));
   assert.equal(names.length, 171);
   for (const [id, n] of wards) {
-    const link = `href="/#/play/2026/${id}/easy"`;
+    const link = `href="/#/play/2026/${id}"`;
     assert.ok(owners.some(p => p.code === id.slice(5, 7) && p.html.includes(link) && p.html.includes(`の ${n} 区を組む`)), id); assert.ok(pages.get("/pref/")!.includes(link), id);
   }
 });
