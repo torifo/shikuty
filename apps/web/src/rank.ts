@@ -16,6 +16,7 @@ export function mount(root: HTMLElement, {kind}: {kind: Kind}) {
     <div class="rank-body"><div class="rank-tabs" role="group" aria-label="並べるもの"><button data-kind="now">市区町村の数</button><button data-kind="lost">1920年から減った数</button></div>
     <p class="rank-lead">都道府県を選ぶと、その市区町村の地図で遊べます（${level.toUpperCase()}）</p>
     <p class="rank-time"><a href="#/time">1920年からの変化を「時代を追う」で見る</a></p>
+    <p class="rank-pages"><a href="/pref/">都道府県ごとの市区町村一覧と読み方を見る</a></p>
     <ol class="rank-list"></ol><p class="rank-note"></p>
     <p class="rank-note">地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省）を加工して数えました。</p></div></main>`;
   const list = root.querySelector<HTMLElement>(".rank-list")!;
