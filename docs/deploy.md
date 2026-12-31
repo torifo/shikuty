@@ -25,6 +25,16 @@ docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --pull neve
 
 出す前の確認は、開発サーバーではなく `npm run build` したもの（`npm run preview`）で行う。CSS を縮める処理で値の書き方が変わるため。
 
+出したあとは、検索エンジンが読むものを確かめる。
+
+```bash
+curl -sI https://shikuty.opus.riumu.net/pref/nagano | grep -iE '^(HTTP|location)'   # 301 と、location: /pref/nagano/（http:// が付かない）
+curl -s https://shikuty.opus.riumu.net/sitemap.xml | grep -c '<loc>'                  # 49
+curl -s https://shikuty.opus.riumu.net/robots.txt                                     # Sitemap: の行がある
+```
+
+ページを増やしたときは、Google Search Console（`riumu.net`）でサイトマップ `https://shikuty.opus.riumu.net/sitemap.xml` を送り、`/pref/` を「URL 検査」から登録のリクエストに出す。
+
 ## API のビルド＆デプロイ
 
 画面が使わないので、2026年12月25日から本番では動かしていない（データは `shikuty_pgdata_prod` に残してある）。動かすときは `docker compose -f docker-compose.prod.yml --profile api up -d api`。部品の更新の自動 PR も止めてあるので、動かす前に Rails 8 へ上げる（7.2 はサポートが終わっていて、残っている弱点は 8 でしか直らない）。

@@ -4,8 +4,10 @@ import { feature, mesh } from "topojson-client";
 import type { GeometryCollection, MultiPolygon, Polygon, Topology } from "topojson-specification";
 import type { Plugin } from "vite";
 import type { Areas } from "./src/areas.ts";
+import { lakesOn, type Lake } from "./src/lakes.ts";
 import { PREFECTURES } from "./src/prefectures.ts";
 import { REGIONS } from "./src/regions.ts";
+import { contains, type Point } from "./src/rules.ts";
 
 // 都道府県ごとの読みもののページ（/pref/<ローマ字>/）と、その一覧（/pref/）、サイトマップを、ビルドのときに地図データから作る。
 // 遊ぶ画面は # の後ろで切り替わり、Google からは 1 ページにしか見えない。「長野県 市町村 パズル」のように県の名前で探す人は、ここで受ける
@@ -36,17 +38,29 @@ const text = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").repla
 const heading = (level: 1 | 2 | 3, s: string) => `<h${level}>${text(s).replace(/[の：]/g, "$&<wbr>")}</h${level}>`;
 const fullName = (t: Town) => t.of ? `${t.name}（${t.of}）` : t.name;
 
+function spaced(points: Point[], gap: number) {
+  let last = points[0];
+  return points.filter((p, i) => {
+    if (i && i < points.length - 1 && Math.hypot(p[0] - last[0], p[1] - last[1]) < gap) return false;
+    last = p; return true;
+  });
+}
+
+// 今の市町村の区域は湖の水面まで含むので、県に入っている湖を重ねる。県の外の湖は、まわりの陸地を描かないので出さない
+const lakes = read<Lake[]>("lakes.json");
+function lakePath(topo: MapFile, whole: ReturnType<typeof polygonsOf>, gap: number) {
+  const land = whole.flatMap(p => p.polygons) as Point[][][];
+  return lakesOn(lakes, NOW, topo.merc, topo.view, .25).filter(rings => rings[0].some((p, i) => i % 8 === 0 && contains(land, p)))
+    .flat().map(points => `M${spaced(points, gap).map(p => p.map(n => +n.toFixed(1)).join(" ")).join("L")}Z`).join("");
+}
+
 // 画面と同じ形のままだと 1 ページが重いので、境目の点を間引く。隣どうしが同じ線を使うので、すき間はできない
 function thin(topo: MapFile, gap: number): MapFile {
   const { scale: [sx, sy], translate: [tx, ty] } = topo.transform!;
   const arcs = topo.arcs.map(arc => {
     let x = 0, y = 0;
-    const points = arc.map(([dx, dy]) => [(x += dx) * sx + tx, (y += dy) * sy + ty]);
-    let last = points[0];
-    return points.filter((p, i) => {
-      if (i && i < points.length - 1 && Math.hypot(p[0] - last[0], p[1] - last[1]) < gap) return false;
-      last = p; return true;
-    });
+    const points = arc.map(([dx, dy]): Point => [(x += dx) * sx + tx, (y += dy) * sy + ty]);
+    return spaced(points, gap);
   });
   const { transform: _, ...rest } = topo;
   return { ...rest, arcs };
@@ -81,10 +95,12 @@ function drawMap(code: string, topo: MapFile, label: string) {
     const towns = pick(polygonsOf(small), parts).map(({ town, shape }) => `<path class="c${town.c % 5}" d="${path(shape)}"><title>${text(fullName(town))}</title></path>`).join("");
     const lines = i ? null : mesh(small, small.objects.pieces, (a, b) => a !== b);
     if (lines) lines.coordinates = lines.coordinates.filter(([[px, py]]) => x <= px && px <= right && y <= py && py <= bottom);
-    return `<svg viewBox="${box.join(" ")}" role="img" aria-label="${i ? name + "の地図" : label}">${towns}${lines ? `<path class="lines" d="${path(lines)}"/>` : ""}</svg>`;
+    const lake = i ? "" : lakePath(topo, whole, size / 450);
+    return `<svg viewBox="${box.join(" ")}" role="img" aria-label="${i ? name + "の地図" : label}">${towns}${lake && `<path class="lake" d="${lake}"/>`}${lines ? `<path class="lines" d="${path(lines)}"/>` : ""}</svg>`;
   };
   const [main, ...islands] = frames.map(svg);
-  return `<figure class="map">${main}${islands.length ? `<ul>${islands.map((island, i) => `<li>${island}${frames[i + 1].name}</li>`).join("")}</ul><figcaption>遠い島は別の枠に出しています。枠ごとに縮尺が違います。</figcaption>` : ""}</figure>`;
+  const [[left, top], [right, bottom]] = path.bounds({ type: "GeometryCollection", geometries: pick(whole, frames[0].parts).map(p => p.shape) });
+  return `<figure class="map ${right - left > bottom - top ? "wide" : "tall"}" data-title="${label.replace("の地図", "")}の白地図">${main}${islands.length ? `<ul>${islands.map((island, i) => `<li>${island}${frames[i + 1].name}</li>`).join("")}</ul><figcaption>遠い島は別の枠に出しています。枠ごとに縮尺が違います。</figcaption>` : ""}<button class="print" type="button" hidden>白地図を印刷する</button></figure>`;
 }
 
 function collect() {
@@ -122,13 +138,21 @@ nav{font-size:14px;color:var(--sub)}nav a{display:inline-block;padding:8px 0}
 h1,h2,h3{font-family:var(--head);line-height:1.4;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}h1{margin:12px 0;color:var(--main);font-size:clamp(28px,6vw,44px)}h2{margin:44px 0 12px;font-size:24px}h3{margin:24px 0 8px;font-size:17px}p{margin:0 0 12px}
 .top{display:grid;gap:24px;align-items:start}@media(min-width:760px){.top{grid-template-columns:1fr 1fr}}
 .map{margin:0}.map svg{display:block;width:100%;max-height:520px;padding:8px;border:1px solid var(--line);border-radius:var(--r);background:var(--sea)}
-.map .lines{fill:none}.map .lines,.map li path{stroke:var(--edge);stroke-width:.75px;stroke-linejoin:round;vector-effect:non-scaling-stroke}.map li path{stroke-width:.5px}${[0, 1, 2, 3, 4].map(i => `.c${i}{fill:var(--c${i})}`).join("")}
+.map .lake{fill:var(--lake);fill-rule:evenodd}.map .lines{fill:none}.map .lines,.map li path{stroke:var(--edge);stroke-width:.75px;stroke-linejoin:round;vector-effect:non-scaling-stroke}.map li path{stroke-width:.5px}${[0, 1, 2, 3, 4].map(i => `.c${i}{fill:var(--c${i})}`).join("")}
 .map ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px 8px;margin:8px 0 0;padding:0;list-style:none}.map li,figcaption{font-size:13px;line-height:1.5;color:var(--sub)}.map li{word-break:keep-all;overflow-wrap:anywhere}.map li svg{aspect-ratio:1;margin-bottom:4px;padding:2px}figcaption{margin-top:8px}
+.print{min-height:46px;margin-top:10px;padding:0 16px;border:1px solid var(--main);border-radius:var(--r);background:var(--card);color:var(--main);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .go{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.go a{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border:1px solid var(--main);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.go .first{background:var(--main);color:var(--white)}
 table{width:100%;border-collapse:collapse;background:var(--card);font-size:15px}th,td{padding:8px 10px;border:1px solid var(--line);text-align:left;vertical-align:top}thead th{background:var(--plate);font-size:13px;white-space:nowrap}tbody th{width:9.5em}td:nth-child(2){width:11em;color:var(--sub)}
 @media(max-width:560px){table{font-size:14px}th,td{padding:7px 8px}tbody th{width:6.6em}td:nth-child(2){width:7.2em}}
 ul.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}.list a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.list small{display:block;color:var(--sub);font-weight:500}
-footer,.note{font-size:13px;color:var(--sub)}footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line)}`;
+footer,.note{font-size:13px;color:var(--sub)}footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line)}
+@page{margin:12mm}@page tall{size:A4 portrait}@page wide{size:A4 landscape}
+@media print{nav,.go,.print{display:none}body{background:none}main{width:auto;padding:0}
+.blank main:has(.tall){page:tall}.blank main:has(.wide){page:wide}.blank main>:not(.top,footer),.blank .top>div{display:none}.blank .top{display:block}
+.blank .map::before{content:attr(data-title);display:block;margin-bottom:4mm;font:700 16pt var(--head)}.blank .map>svg{height:235mm;max-height:none}.blank .wide>svg{height:150mm}
+.blank .map:has(ul)>svg{height:180mm}.blank .wide:has(ul)>svg{height:98mm}.blank .map ul{grid-template-columns:repeat(7,1fr);gap:2mm}.blank .map:not(:has(li:nth-child(4))) ul{grid-template-columns:repeat(3,42mm)}
+.blank .map svg{padding:0;border:0;background:none}.blank .map li svg{border:.2mm solid #999}.blank .map path{fill:#fff;stroke:#000;stroke-width:.25mm}.blank .map .lake{fill:#ddd;stroke-width:.15mm}.blank .map .lines{fill:none}
+.blank footer{margin-top:3mm;padding-top:2mm;font-size:7pt;line-height:1.5}}`;
 
 function page({ path, title, description, crumbs, body }: { path: string; title: string; description: string; crumbs: [string, string][]; body: string }) {
   const trail = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map(([name, href], i) => ({ "@type": "ListItem", position: i + 1, name, item: SITE + href })) };
@@ -160,10 +184,20 @@ function page({ path, title, description, crumbs, body }: { path: string; title:
 <nav aria-label="いまの場所">${crumbs.map(([name, href], i) => i < crumbs.length - 1 ? `<a href="${href}">${name}</a> › ` : name).join("")}</nav>
 ${body}
 <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、2026年1月1日と1950年10月1日の時点）を加工して作成。読み：総務省「<a href="https://www.soumu.go.jp/denshijiti/code.html">全国地方公共団体コード</a>」。地域の分け方：気象庁「<a href="https://www.jma.go.jp/jma/kishou/know/saibun/">全国の細分区域</a>」を加工して作成。一部の小さな島は省いています。</footer>
-</main>
+</main>${body.includes('class="print"') ? '\n<script src="/print.js"></script>' : ""}
 </body>
 </html>
 `;
+}
+
+// 町と村の読み分け。「まち」と「ちょう」、「むら」と「そん」は県ごとに偏りがあり、少ないほうは名前も出す
+function endings(now: Town[]) {
+  return ([["町", ["まち", "ちょう"]], ["村", ["むら", "そん"]]] as const).map(([kind, ends]) => {
+    const all = now.filter(t => t.name.endsWith(kind)), groups = ends.map(end => ({ end, towns: all.filter(t => t.yomi.endsWith(end)) })).filter(g => g.towns.length).sort((a, b) => b.towns.length - a.towns.length);
+    if (groups.length < 2) return all.length > 1 ? `${kind}の読みは、${all.length} ${kind}とも「${groups[0].end}」です。` : "";
+    const [many, few] = groups;
+    return `${kind}の読みは「${many.end}」が ${many.towns.length}、「${few.end}」が ${few.towns.length}${few.towns.length <= 8 ? `（${few.towns.map(fullName).join("、")}）` : ""}です。`;
+  }).join("");
 }
 
 function prefPage(p: Pref) {
@@ -181,7 +215,7 @@ function prefPage(p: Pref) {
   return page({
     path: pathOf(p.code),
     title: `${p.name}の${kind}パズル・地図と読み方の一覧（${n}${p.unit}）`,
-    description: `${p.name}の${n}${p.unit}を地図に置いて覚える、無料のパズル。登録なしで、スマホでも PC でもブラウザですぐ遊べます。全${kind}の読み方と、1950年にどんな町や村だったかの一覧つき。`,
+    description: `${p.name}の${n}${p.unit}を地図に置いて覚える、無料のパズル。登録なしで、スマホでも PC でもブラウザですぐ遊べます。全${kind}の読み方と、1950年にどんな町や村だったかの一覧つき。白地図の印刷もできます。`,
     crumbs: [["シクティ", "/"], ["都道府県の一覧", "/pref/"], [p.name, pathOf(p.code)]],
     body: `<div class="top"><div>
 ${heading(1, `${p.name}の${kind}パズル`)}
@@ -193,7 +227,7 @@ ${playable.length ? `${heading(2, "昔の町や村で、今の市を組む")}
 <p>${lead.name}のある場所には、1950年には ${olds(lead.id).length} の市町村がありました。昔の市町村のピースで、今の 1 つの市や町を組むパズルもあります。</p>
 <ul class="list">${playable.map(t => `<li><a href="/#/play/${PAST}/city-${t.id}/easy">${t.name}<small>${p.cityMaps["city-" + t.id]} ピース</small></a></li>`).join("")}</ul>` : ""}
 ${heading(2, `${p.name}の${kind}の読み方と、1950年の${kind}`)}
-<p>いまの ${n} ${p.unit}の範囲には、1950年10月1日の時点で ${total} の市区町村がありました。昔の市区町村は、いまの区域でいちばん広く重なる所に入れています。</p>
+<p>いまの ${n} ${p.unit}の範囲には、1950年10月1日の時点で ${total} の市区町村がありました。昔の市区町村は、いまの区域でいちばん広く重なる所に入れています。</p>${endings(p.now) && `\n<p>${text(endings(p.now))}</p>`}
 ${groups.map(g => `${heading(3, g.name)}
 <table><thead><tr><th scope="col">いま</th><th scope="col">読み方</th><th scope="col">1950年の市区町村</th></tr></thead><tbody>${g.towns.map(row).join("")}</tbody></table>`).join("\n")}
 ${heading(2, REGIONS[p.region].name === "北海道" ? "ほかの都道府県" : `${REGIONS[p.region].name}のほかの都道府県`)}

@@ -67,6 +67,23 @@ test("都道府県のページ：市区町村の数・表・地図が遊ぶ地�
   assert.ok(pages.get("/pref/")!.includes(`全国で ${total} の市区町村`));
 });
 
+test("都道府県のページ：湖・町と村の読み分け・白地図の印刷", () => {
+  const html = (path: string) => pages.get(path)!, lakes = (path: string) => all(html(path), /<path class="lake" d="([^"]+)"/g).length;
+  assert.equal(lakes("/pref/shiga/"), 1); assert.equal(lakes("/pref/okinawa/"), 0); // 琵琶湖が陸にならない
+  assert.ok(html("/pref/nagano/").includes("<p>町の読みは「まち」が 22、「ちょう」が 1（阿南町）です。村の読みは、35 村とも「むら」です。</p>"));
+  assert.ok(html("/pref/okinawa/").includes("<p>町の読みは、11 町とも「ちょう」です。村の読みは、19 村とも「そん」です。</p>"));
+  for (const { code } of PREFECTURES) for (const g of json(`2026/pref-${code}.json`).objects.pieces.geometries) {
+    const { name, yomi } = g.properties;
+    if (/[町村]$/.test(name)) assert.match(yomi, name.endsWith("町") ? /(?:まち|ちょう)$/ : /(?:むら|そん)$/, name);
+  }
+  // インラインのスクリプトは nginx の Content-Security-Policy で動かないので、外のファイルから読む
+  for (const p of prefPages) {
+    assert.equal(all(p.html, /<button class="(print)"/g).length, 1); assert.equal(one(p.html, /<script src="(.*?)">/g), "/print.js");
+    assert.equal(one(p.html, /data-title="(.*?)"/g), one(p.html, /<h1>(.*?)<\/h1>/g).replace("<wbr>", "").replace("パズル", "の白地図"));
+  }
+  assert.ok(!pages.get("/pref/")!.includes("<script src")); assert.ok(existsSync(new URL("../public/print.js", import.meta.url)));
+});
+
 test("都道府県のページ：離島はどれも 1 つの枠に入り、本土の枠を広げない", () => {
   for (const { code } of PREFECTURES) {
     const topo = json(`2026/pref-${code}.json`), frames = framesOf(code, topo);
@@ -78,6 +95,6 @@ test("都道府県のページ：離島はどれも 1 つの枠に入り、本�
     }
   }
   // 最初の枠の大きさ（余白つき）。沖縄県は本島とまわりの島だけにする
-  const size = (path: string) => one(pages.get(path)!.split("<ul>")[0], /<figure class="map"><svg viewBox="(.*?)"/g).split(" ").slice(2).map(Number);
+  const size = (path: string) => one(pages.get(path)!.split("<ul>")[0], /<figure class="map [^>]*><svg viewBox="(.*?)"/g).split(" ").slice(2).map(Number);
   for (const [path, limit] of [["/pref/tokyo/", 1030], ["/pref/kagoshima/", 1030], ["/pref/okinawa/", 600]] as const) assert.ok(Math.max(...size(path)) < limit, path);
 });
