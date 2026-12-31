@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { geoPath } from "d3";
 import { feature, neighbors } from "topojson-client";
-import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, shape, shareText, type Point, type Polygon } from "./rules.ts";
-import { cropCity, decodeMap } from "./maps.ts";
+import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, sample, shape, shareText, type Point, type Polygon } from "./rules.ts";
+import { cropCity, decodeMap, isWards, prefOf } from "./maps.ts";
+import { WARD_CITIES } from "./ward-cities.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
-import { best, cleared, configure, conquest, finish, progress, save, settings, unlocked } from "./store.ts";
+import { best, cleared, configure, conquest, finish, progress, quizBest, quizDone, save, settings, unlocked } from "./store.ts";
 import { areaSets, type Areas } from "./areas.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
@@ -67,6 +68,18 @@ test("抜いたピースのとなりは後ろ、無ければ前。1枚ずつの�
   assert.equal(neighbor(order,"b",new Set(["b","d"]),true),"d");
   assert.equal(neighbor(order,"c",new Set(["c"])),undefined);
   assert.equal(neighbor(order,"c",new Set(["c"]),true),undefined);
+});
+
+test("場所当てクイズ：重ならずに出題し、いちばん多い正解数だけを残し、制覇には数えない", () => {
+  const items = Array.from({length:77},(_,i) => i);
+  for (let i = 0; i < 50; i++) { const picked = sample(items,10); assert.equal(new Set(picked).size,10); assert.ok(picked.every(n => items.includes(n))); }
+  assert.deepEqual(sample([1,2,3],10).sort(),[1,2,3]); assert.deepEqual(sample([],10),[]);
+  assert.deepEqual(sample(["a","b","c"],2,() => .999),["c","b"]); assert.equal(items.length,77);
+  const before = JSON.stringify(conquest("2026"));
+  assert.equal(quizBest("2026","pref-20"),null); assert.equal(quizDone("2026","pref-20",0),false);
+  assert.equal(quizDone("2026","pref-20",7),true); assert.equal(quizDone("2026","pref-20",7),false); assert.equal(quizDone("2026","pref-20",6),false);
+  assert.equal(quizBest("2026","pref-20"),7); assert.equal(quizBest("2026","ward-14100"),null);
+  assert.equal(JSON.stringify(conquest("2026")),before); assert.equal(best("2026","pref-20","easy"),null);
 });
 
 test("ヒントの範囲：NORMAL は正解ととなり、HARD は正解を含まない遠い側の半分", () => {
@@ -202,12 +215,12 @@ test("今の市を切り出すと、昔の市町村の位置を保ち、ほか�
   assert.deepEqual(topo,original);
 });
 
-test("全国・8地方・47都道府県のカタログ、地名、中心点、隣接色を点検する", t => {
+test("全国・8地方・47都道府県・政令市の区のカタログ、地名、中心点、隣接色を点検する", t => {
   const dir = new URL("./maps/2026/",import.meta.url);
   const json = (file:string) => JSON.parse(readFileSync(new URL(file+".json",dir),"utf8"));
   const catalog = json("catalog");
   const files = readdirSync(dir).filter(f=>f !== "catalog.json" && f !== "era.json" && f.endsWith(".json")).sort();
-  assert.equal(files.length,57);
+  assert.equal(files.length,77);
   assert.equal(Object.hasOwn(catalog,"home"),false);
   const home = decodeMap(json("home"),"home");
   assert.equal(home.insets.length,1);
@@ -250,6 +263,28 @@ test("全国・8地方・47都道府県のカタログ、地名、中心点、�
   t.diagnostic(`すべての地図の異色の隣接ペア ${distinct}/${pairs}（${(distinct/pairs*100).toFixed(2)}%）、同色 ${pairs-distinct} 組`);
   assert.ok(pairs > 0);
   assert.equal(distinct,pairs);
+});
+
+test("政令市の区の地図は、20 市 171 区を漏らさず、県の地図のその市と同じ場所・同じ広さになる", () => {
+  const json = (file: string) => JSON.parse(readFileSync(new URL(`./maps/2026/${file}.json`,import.meta.url),"utf8")), path = geoPath();
+  const catalog = json("catalog"), keys = Object.keys(catalog).filter(isWards);
+  assert.deepEqual(keys.sort(),Object.keys(WARD_CITIES).map(code => "ward-"+code).sort());
+  assert.equal(keys.reduce((n,key) => n+catalog[key],0),171);
+  for (const key of keys) {
+    const code = key.slice(5), map = json(key), pref = json(prefOf(key)), city = pref.objects.pieces.geometries.find((g: any) => g.properties.id === code);
+    assert.equal(city.properties.name,WARD_CITIES[code]);
+    for (const { properties: p } of map.objects.pieces.geometries) {
+      assert.match(p.name,/区$/); assert.match(p.yomi,/^[ぁ-ん]+く$/); assert.ok(p.id.startsWith(code.slice(0,3)) && p.id > code,p.id);
+    }
+    // Web メルカトルに戻して比べる
+    const measure = (topo: any, shapes: any) => {
+      const [mx,my,k] = topo.merc, f = feature(topo,shapes) as any, [[x0,y0],[x1,y1]] = path.bounds(f);
+      return { area:path.area(f)/k**2, box:[mx+x0/k,my-y1/k,mx+x1/k,my-y0/k], side:Math.max(x1-x0,y1-y0)/k };
+    };
+    const a = measure(map,map.objects.pieces), b = measure(pref,city);
+    assert.ok(Math.abs(a.area/b.area-1) < .02,`${WARD_CITIES[code]} の広さ ${a.area/b.area}`);
+    for (const [i,v] of a.box.entries()) assert.ok(Math.abs(v-b.box[i])/b.side < .03,`${WARD_CITIES[code]} の場所`);
+  }
 });
 
 test("置きっぱなしのピースどうしは、正しい並びの近くでくっつく", () => {

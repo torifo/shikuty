@@ -92,6 +92,7 @@ button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .actions > *,.result .next { min-height:56px; height:auto; padding-block:6px }
 .stats:empty { display:none }
 .look-link { display:inline-block; margin-top:12px; padding:7px 0; font-size:14px }
+.more-links { display:flex; flex-wrap:wrap; gap:0 22px }
 .conquest { margin-top:30px }
 .conquest h2 { font-size:20px; margin-bottom:12px }
 .conquest ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
@@ -159,8 +160,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .plate { fill:var(--plate) }
 .lake { fill:var(--lake); fill-rule:evenodd; stroke:var(--edge); stroke-opacity:.55; stroke-width:calc(.7px * var(--k)); pointer-events:none }
 .road,.road-edge { fill:none }
-.road-edge { stroke:var(--road-edge); stroke-opacity:.45; stroke-width:calc(2.8px * var(--k)) }
-.road { stroke:var(--road); stroke-width:calc(1.45px * var(--k)) }
+.road-edge { stroke:var(--road-edge); stroke-opacity:.45; stroke-width:calc(2.8px * var(--k) * var(--thin,1)) }
+.road { stroke:var(--road); stroke-width:calc(1.45px * var(--k) * var(--thin,1)) }
 /* 地方の地図は都市で線が混むので、境目より目立たないよう薄くする */
 .many .road { stroke-opacity:.7 }
 .many .road-edge { stroke-opacity:.3 }
@@ -255,6 +256,11 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .pick .button { flex:1 1 auto; white-space:nowrap; height:auto; min-height:56px; padding:6px 12px; line-height:1.25; text-align:left; justify-content:space-between }
 .pick .button:not(.primary) { justify-content:center; text-align:center }
 .pick small { display:block; font-size:12px; line-height:1.4 }
+.pick .moves { align-items:stretch; gap:8px }
+.quiz .pick { min-height:calc(136px + env(safe-area-inset-bottom)) } /* 問いと答えで高さが変わると、地図の大きさも変わる */
+.quiz .pick .button { flex:1 1 auto; justify-content:center; text-align:center }
+.quiz .right .piece-fill,[data-relief] .quiz .right .piece-fill { fill:var(--ok); fill-opacity:.8 }
+.quiz .wrong .piece-fill,[data-relief] .quiz .wrong .piece-fill { fill:var(--accent); fill-opacity:.7 }
 @media(max-width:359px) { .pick .primary .icon { display:none } } /* ボタンを 1 行に並べ、地図の高さを残す */
 /* ホーム画面に置く案内。下に固定した主ボタンの上に浮かべる */
 .install { position:fixed; z-index:3; left:12px; right:12px; bottom:calc(var(--action-bar-height,10px) + 10px); max-width:400px; margin-inline:auto; display:grid; grid-template-columns:48px minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 16px;

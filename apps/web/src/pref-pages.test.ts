@@ -41,7 +41,7 @@ test("都道府県のページ：リンク先の地図とページが実在す�
     const at = path + " → " + href;
     if (href.startsWith("/pref/")) { assert.ok(pages.has(href), at); continue; }
     if (!href.startsWith("/#/")) { assert.ok(href === "/" || existsSync(new URL("../public" + href, import.meta.url)), at); continue; }
-    const time = /^\/#\/time(?:\/((?:pref|region)-\d+))?$/.exec(href), map = /^\/#\/(play|look)\/(\d{4})\/([a-z0-9-]+)(?:\/([a-z]+))?$/.exec(href);
+    const time = /^\/#\/time(?:\/((?:pref|region)-\d+))?$/.exec(href), map = /^\/#\/(play|look|quiz)\/(\d{4})\/([a-z0-9-]+)(?:\/([a-z]+))?$/.exec(href);
     assert.ok(time || map, at);
     const year = map?.[2] ?? "2026", id = map?.[3] ?? time?.[1] ?? "japan";
     assert.ok(Object.hasOwn(maps.get(year) ?? {}, id), at);

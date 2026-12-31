@@ -5,17 +5,18 @@ import * as look from "./look.ts";
 import * as time from "./time.ts";
 import * as area from "./area.ts";
 import * as rank from "./rank.ts";
-import { LEGACY_YEAR, latestYear, lookable, mapName, validMap, validYear, yearLabel } from "./maps.ts";
+import * as quiz from "./quiz.ts";
+import { isWards, LEGACY_YEAR, latestYear, lookable, mapName, validMap, validYear, yearLabel } from "./maps.ts";
 import { levels, type Level } from "./rules.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 let cleanup: (() => void) | undefined, version = 0, shown = "";
 function route() {
-  // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>、#/area/<年>/<地方の番号>。年の無い形は 2026 として開く
-  const match = /^#\/(play|look|area)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
+  // #/play/<年>/<地図>/<難易度>、#/look/<年>/<地図>、#/area/<年>/<地方の番号>、#/quiz/<年>/<地図>（今の年だけ）。年の無い形は 2026 として開く
+  const match = /^#\/(play|look|area|quiz)\/(?:(\d{4})\/)?([a-z0-9-]+)(?:\/(easy|normal|hard))?$/.exec(location.hash);
   const ages = /^#\/time(?:\/((?:pref|region)-\d+))?$/.exec(location.hash); // #/time は全国、#/time/<地図> は県と地方
   const year = match?.[2] ?? LEGACY_YEAR;
-  const valid = match && (match[1] === "area" ? validYear(year) && /^[1-8]$/.test(match[3]) && !match[4] : match[1] === "play" ? validMap(year, match[3]) && levels.includes(match[4] as Level) : lookable(year, match[3]) && !match[4]);
+  const valid = match && (match[1] === "area" ? validYear(year) && /^[1-8]$/.test(match[3]) && !match[4] : match[1] === "quiz" ? year === latestYear() && validMap(year, match[3]) && !match[4] : match[1] === "play" ? validMap(year, match[3]) && levels.includes(match[4] as Level) : lookable(year, match[3]) && !match[4]);
   const past = ages && validMap(latestYear(), ages[1] ?? "japan");
   const ranked = /^#\/rank(?:\/(lost))?$/.exec(location.hash); // #/rank は都道府県ランキング、#/rank/lost は 1920年から減った数
   if (!valid && !past && !ranked && location.hash !== "#/") history.replaceState(null,"","#/");
@@ -29,8 +30,8 @@ function route() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
     if (kind === "home") void renew();
-    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "都道府県・市区町村の日本地図パズル（無料・ブラウザ）｜シクティ" : kind === "rank" ? "都道府県ランキング | シクティ" : mapName(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
-    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "area" ? area.mount(root,{year,id}) : kind === "time" ? time.mount(root,{id,restart:route}) : kind === "rank" ? rank.mount(root,{kind:ranked?.[1] === "lost" ? "lost" : "now"}) : home.mount(root,{restart:route});
+    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "都道府県・市区町村の日本地図パズル（無料・ブラウザ）｜シクティ" : kind === "rank" ? "都道府県ランキング | シクティ" : kind === "quiz" ? quiz.quizName(id)+" | シクティ" : mapName(id)+(isWards(id) ? "の区" : "")+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
+    cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "area" ? area.mount(root,{year,id}) : kind === "quiz" ? quiz.mount(root,{year,id}) : kind === "time" ? time.mount(root,{id,restart:route}) : kind === "rank" ? rank.mount(root,{kind:ranked?.[1] === "lost" ? "lost" : "now"}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!, same = era ? root.querySelector<HTMLElement>('[data-year][aria-pressed="true"]') : null;
       heading.tabIndex = -1; (same ?? heading).focus({preventScroll:true});

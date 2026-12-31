@@ -63,6 +63,16 @@ export function finish(year: string, map: string, level: Level, seconds: number)
   save(year, map, level, null);
   return improved;
 }
+// 場所当てクイズの、いちばん多く正解した数。制覇には数えない
+export function quizBest(year: string, map: string): number | null {
+  const score = read(slot(year, "quiz:" + map));
+  return integer(score) ? score as number : null;
+}
+export function quizDone(year: string, map: string, score: number) {
+  const improved = score > (quizBest(year, map) ?? 0);
+  if (improved) write(slot(year, "quiz:" + map), score);
+  return improved;
+}
 // ホーム画面に置く案内は、1 度遊んだ人に 1 回だけ出す
 export function played() {
   try { return Object.keys(localStorage).some(key => /^shikuty:\d{4}:(best|game):/.test(key)); } catch { return false; }

@@ -1,4 +1,4 @@
-import { cityIds, counts, isCity, loadMap, mapName, openMap, pieceName, prefNote, years, type MapData, type Piece } from "./maps.ts";
+import { cityIds, counts, isCity, isWards, loadMap, mapName, openMap, pieceName, prefNote, years, wardIds, type MapData, type Piece } from "./maps.ts";
 import { areas, areaSets } from "./areas.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, unlocked, type Progress } from "./store.ts";
@@ -338,6 +338,11 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         } else {
           link.remove();
         }
+      } else if (isWards(id)) {
+        // 同じ県のまだの市 → ほかの県のまだの市 → 次の市
+        const cities = wardIds(year), index = cities.indexOf(id), rest = [...cities.slice(index+1),...cities.slice(0,index)];
+        const left = rest.filter(key => !cleared(year,key)), next = left.find(key => key.startsWith(id.slice(0,7))) ?? left[0] ?? rest[0];
+        link.innerHTML = `<small>次の市の区</small>${mapName(next)}`; link.href = "#/play/"+year+"/"+next+"/"+level;
       } else if (id === "japan") {
         link.textContent = "都道府県"; link.href = "#/";
         link.addEventListener("click",()=>configure({map:"pref-01"}),{signal});
