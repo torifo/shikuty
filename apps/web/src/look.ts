@@ -1,4 +1,4 @@
-import { isCity, lookable, mapName, openMap, pieceName, validMap, yearLabel, years } from "./maps.ts";
+import { isCity, isWards, lookable, mapName, openMap, pieceName, prefOf, validMap, yearLabel, years } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { configure, settings } from "./store.ts";
 import { arrange } from "./rules.ts";
@@ -24,7 +24,7 @@ export function mount(root: HTMLElement, {year,id,restart}: {year: string; id: s
     const describe = (names: boolean) => view.canvas.setAttribute("aria-label",mapName(id)+"の完成した地図。"+(names ? "左右の矢印で地名を選択、" : "")+(id === "japan" ? "Enterでその県の地図へ、" : "")+"プラスとマイナスで拡大・縮小、0で全体表示");
     describe(true);
     const available = years().filter(y => lookable(y,id));
-    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${isCity(id) ? `<button class="boundary" aria-pressed="true">昔の境界</button>` : ""}${available.length > 1 ? `<div class="years" role="group" aria-label="年代">${available.map(y => `<button data-year="${y}" aria-pressed="${y === year}" aria-label="${yearLabel(y)}">${y}年</button>`).join("")}</div>` : ""}</div>${isCity(id) ? "" : `<a class="button time-link" href="#/time${id === "japan" ? "" : "/"+id}">${icon("play")}時代を追う</a>`}<div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
+    host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="kana">かな</button>${isCity(id) ? `<button class="boundary" aria-pressed="true">昔の境界</button>` : ""}${available.length > 1 ? `<div class="years" role="group" aria-label="年代">${available.map(y => `<button data-year="${y}" aria-pressed="${y === year}" aria-label="${yearLabel(y)}">${y}年</button>`).join("")}</div>` : ""}</div>${isCity(id) ? "" : `<a class="button time-link" href="#/time${id === "japan" ? "" : "/"+(isWards(id) ? prefOf(id) : id)}">${icon("play")}時代を追う</a>`}<div class="place-info" aria-live="polite" hidden><strong></strong><span></span></div>`);
     if (from && document.activeElement === root.querySelector("h1")) host.querySelector<HTMLElement>('[data-year][aria-pressed="true"]')?.focus({preventScroll:true});
     const button = host.querySelector<HTMLButtonElement>(".kana")!, info = host.querySelector<HTMLElement>(".place-info")!;
     function update() { view.setKana(kana); button.setAttribute("aria-pressed",String(kana)); }

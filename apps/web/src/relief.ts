@@ -12,10 +12,10 @@ export function placeOf(id: string, data: MapData) {
 // 出典はホームのいちばん下に出す（地図の上に置くと地名と重なる）
 export const hasRelief = !!index && Object.keys(urls).length > 0;
 
-// 標高の絵があるときだけ、ピースの塗りをその絵に差し替える。絵は 2026 年の 1 組だけで、昔の年・「今の市」・政令市の区には、位置と倍率を合わせて使う。
+// 標高の絵があるときだけ、ピースの塗りをその絵に差し替える。絵は 2026 年の 1 組だけで、昔の年・「今の市」・政令市の区には、位置と倍率を合わせて使う（札幌市の区は、北海道の絵では粗いので自分の絵を持つ）。
 // 読み込み前・失敗時は今の色のまま。
 export function showRelief(data: MapData, ground: SVGGElement, signal: AbortSignal) {
-  const id = isCity(data.id) || isWards(data.id) ? prefOf(data.id) : isArea(data.id) ? "region-"+data.id.slice(5) : data.id;
+  const id = isCity(data.id) || isWards(data.id) && !index?.[data.id] ? prefOf(data.id) : isArea(data.id) ? "region-"+data.id.slice(5) : data.id;
   if (!index?.[id]) return;
   const [w,h] = data.view;
   // 昔は県の中で今はよその県の所は、県の絵に無い。粗いが、全国の絵を下に敷いて埋める

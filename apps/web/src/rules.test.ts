@@ -278,12 +278,12 @@ test("政令市の区の地図は、20 市 171 区を漏らさず、県の地図
     }
     // Web メルカトルに戻して比べる
     const measure = (topo: any, shapes: any) => {
-      const [mx,my,k] = topo.merc, f = feature(topo,shapes) as any, [[x0,y0],[x1,y1]] = path.bounds(f);
-      return { area:path.area(f)/k**2, box:[mx+x0/k,my-y1/k,mx+x1/k,my-y0/k], side:Math.max(x1-x0,y1-y0)/k };
+      const [mx,my,k] = topo.merc, f = feature(topo,shapes) as any, [x,y] = path.centroid(f), area = path.area(f)/k**2;
+      return { area, center:[mx+x/k,my-y/k], side:Math.sqrt(area) };
     };
     const a = measure(map,map.objects.pieces), b = measure(pref,city);
-    assert.ok(Math.abs(a.area/b.area-1) < .02,`${WARD_CITIES[code]} の広さ ${a.area/b.area}`);
-    for (const [i,v] of a.box.entries()) assert.ok(Math.abs(v-b.box[i])/b.side < .03,`${WARD_CITIES[code]} の場所`);
+    assert.ok(Math.abs(a.area/b.area-1) < .01,`${WARD_CITIES[code]} の広さ ${a.area/b.area}`);
+    assert.ok(Math.hypot(a.center[0]-b.center[0],a.center[1]-b.center[1])/b.side < .01,`${WARD_CITIES[code]} の場所`);
   }
 });
 

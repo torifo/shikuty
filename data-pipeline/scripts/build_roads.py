@@ -4,7 +4,7 @@
 # ///
 """国道の線を作る → apps/web/src/maps/2026/road/<地図>.json（SVG のパスの文字列）
 
-使い方: uv run scripts/build_roads.py [--dry-run]
+使い方: uv run scripts/build_roads.py [--dry-run] [--maps=ward-01100]   --maps は作る地図。省くと県と地方の全部
 
 国土地理院の最適化ベクトルタイル（PMTiles）から、ズーム 10 の「道路中心線」の国道だけを抜く。
 タイルは data/interim/roads に置き、ある物は取り直さない。全国の地図では線が潰れるので、県と地方の地図だけに作る。
@@ -32,7 +32,8 @@ CACHE = ROOT / "data/interim/roads"
 OUT = lib.MAPS / "road"
 Z = 10
 SIZE = lib.WORLD / 2**Z  # タイルの 1 辺（m）
-IDS = [m for m in lib.map_ids() if m.startswith(("pref-", "region-"))]
+ONLY = next((a[7:].split(",") for a in sys.argv[1:] if a.startswith("--maps=")), None)
+IDS = ONLY or [m for m in lib.map_ids() if m.startswith(("pref-", "region-"))]
 
 
 def land(map_id):
@@ -44,7 +45,7 @@ def land(map_id):
 
 def needed():
     tiles = set()
-    for map_id in (m for m in IDS if m.startswith("pref-")):
+    for map_id in (m for m in IDS if ONLY or m.startswith("pref-")):
         for outer, *_ in land(map_id):
             rows = {}
             for x, y in outer:

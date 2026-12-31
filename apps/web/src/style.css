@@ -160,8 +160,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .plate { fill:var(--plate) }
 .lake { fill:var(--lake); fill-rule:evenodd; stroke:var(--edge); stroke-opacity:.55; stroke-width:calc(.7px * var(--k)); pointer-events:none }
 .road,.road-edge { fill:none }
-.road-edge { stroke:var(--road-edge); stroke-opacity:.45; stroke-width:calc(2.8px * var(--k) * var(--thin,1)) }
-.road { stroke:var(--road); stroke-width:calc(1.45px * var(--k) * var(--thin,1)) }
+.road-edge { stroke:var(--road-edge); stroke-opacity:.45; stroke-width:calc(2.8px * var(--k)) }
+.road { stroke:var(--road); stroke-width:calc(1.45px * var(--k)) }
 /* 地方の地図は都市で線が混むので、境目より目立たないよう薄くする */
 .many .road { stroke-opacity:.7 }
 .many .road-edge { stroke-opacity:.3 }
