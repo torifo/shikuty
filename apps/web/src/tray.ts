@@ -9,6 +9,7 @@ interface Actions {
   ghost(p: Piece, client: Point | null): void;
   drop(p: Piece, client: Point): void;
   pass(round: number): void; // round は一周したときの残りの枚数、まだなら 0
+  keep(): boolean; // 選んだカードをもう一度押しても外さない間
   zone(ids: string[]): void; // 絞り込んでいるピース。絞り込んでいなければ空
 }
 // away は盤面にある（はまった・置きっぱなし）ピースの ID。トレイのカードは消さず隠すので、戻すと元の位置に出る
@@ -82,7 +83,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
     }
     const empty = host.querySelector<HTMLElement>(".empty")!;
     empty.hidden = !!ids.length;
-    empty.textContent = away.size === pieces.length ? "残りは地図の上にあります" : "見つかりません。よみがなでも探せます";
+    empty.textContent = away.size === pieces.length ? "残りは地図の上にあります" : search ? "見つかりません。よみがなでも探せます" : "この地域の残りは地図の上にあります";
   }
   function choose(id: string | null, keyboard = false) {
     if (id) exits.get(id)?.(); // 山へ戻している途中のカードをまた出すときは、先に動きを片付ける
@@ -121,7 +122,7 @@ export function tray(host: HTMLElement, pieces: Piece[], away: ReadonlySet<strin
   list.addEventListener("click", e => {
     const id = card(e.target)?.dataset.id;
     if (!id || away.has(id) || (suppress && e.detail !== 0)) return;
-    choose(turn || id !== selected ? id : null, e.detail === 0); // 1枚ずつのときは、押しても選んだまま
+    choose(turn || actions.keep() || id !== selected ? id : null, e.detail === 0); // 1枚ずつのときは、押しても選んだまま
   }, {signal});
   list.addEventListener("keydown", e => {
     const id = card(e.target)?.dataset.id;

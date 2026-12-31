@@ -135,7 +135,7 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   assert.deepEqual(conquest(Y).regions[1],{id:2,name:"東北",count:5,total:6,conquered:false});
   finish(Y,"region-2","easy",50);
   assert.deepEqual(conquest(Y).regions[1],{id:2,name:"東北",count:6,total:6,conquered:true});
-  assert.equal(conquest(Y).prefectures,5);
+  assert.equal(conquest(Y).prefectures,6);
   save(Y,map,level,{...game,order:["a","a"]}); assert.equal(progress(Y,map,level),null);
   const key = [...values.keys()].find(k=>k.includes("game:"))!;
   values.set(key,"{"); assert.equal(progress(Y,map,level),null);

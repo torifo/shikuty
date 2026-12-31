@@ -6,7 +6,7 @@ import * as time from "./time.ts";
 import * as area from "./area.ts";
 import * as rank from "./rank.ts";
 import * as quiz from "./quiz.ts";
-import { isWards, LEGACY_YEAR, latestYear, lookable, mapName, validMap, validYear, yearLabel } from "./maps.ts";
+import { LEGACY_YEAR, latestYear, lookable, mapName, mapTitle, validMap, validYear, yearLabel } from "./maps.ts";
 import { levels, type Level } from "./rules.ts";
 
 const root = document.querySelector<HTMLElement>("#app")!;
@@ -30,7 +30,7 @@ function route() {
     if (current !== version) return;
     document.documentElement.dataset.screen = kind;
     if (kind === "home") void renew();
-    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "都道府県・市区町村の日本地図パズル（無料・ブラウザ）｜シクティ" : kind === "rank" ? "都道府県ランキング | シクティ" : kind === "quiz" ? quiz.quizName(id)+" | シクティ" : mapName(id)+(isWards(id) ? "の区" : "")+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
+    document.title = kind === "time" ? (id === "japan" ? "" : mapName(id)+"の")+"時代を追う | シクティ" : kind === "home" ? "都道府県・市区町村の日本地図パズル（無料・ブラウザ）｜シクティ" : kind === "rank" ? "都道府県ランキング | シクティ" : kind === "quiz" ? quiz.quizName(id)+" | シクティ" : mapTitle(id)+(year !== latestYear() ? "（"+yearLabel(year)+"）" : "")+(kind === "look" ? "の完成した地図" : kind === "area" ? "の制覇" : "")+" | シクティ";
     cleanup = kind === "play" ? play.mount(root,{year,id,level,restart:route}) : kind === "look" ? look.mount(root,{year,id,restart:route}) : kind === "area" ? area.mount(root,{year,id}) : kind === "quiz" ? quiz.mount(root,{year,id}) : kind === "time" ? time.mount(root,{id,restart:route}) : kind === "rank" ? rank.mount(root,{kind:ranked?.[1] === "lost" ? "lost" : "now"}) : home.mount(root,{restart:route});
     if (current > 1) {
       const heading = root.querySelector("h1")!, same = era ? root.querySelector<HTMLElement>('[data-year][aria-pressed="true"]') : null;
@@ -51,7 +51,7 @@ root.addEventListener("click", e => {
     route();
   } else if (link.matches('.bar .back,.result a[href="#/"]')) {
     e.preventDefault();
-    if (history.state?.fromHome) history.back();
+    if (history.state?.fromHome || link.matches(".back") && history.length > 1 && document.referrer.startsWith(location.origin+"/pref/")) history.back(); // 都道府県のページから来た人は、そのページへ戻す
     else { history.replaceState(null, "", "#/"); route(); }
   } else if (link.matches(".result .next")) { // 戻ると完成済みの地図が始め直しになるので、履歴を足さずに次へ移る
     e.preventDefault();

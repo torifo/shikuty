@@ -1,4 +1,4 @@
-import { cityIds, counts, isCity, isWards, loadMap, mapName, openMap, pieceName, prefNote, years, wardIds, type MapData, type Piece } from "./maps.ts";
+import { cityIds, counts, isCity, isWards, latestYear, loadMap, mapName, mapTitle, openMap, pieceName, prefNote, years, wardIds, type MapData, type Piece } from "./maps.ts";
 import { areas, areaSets } from "./areas.ts";
 import { mapView } from "./map-view.ts";
 import { best, cleared, configure, finish, progress, save, settings, unlocked, type Progress } from "./store.ts";
@@ -10,11 +10,11 @@ import { tray } from "./tray.ts";
 
 export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; id:string; level:Level; restart:()=>void}) {
   const controller = new AbortController(), {signal} = controller;
-  const name = mapName(id);
+  const name = mapTitle(id);
   configure({year,map:id,level});
   const backTo = history.state?.area ? "制覇の地図へ" : history.state?.rank ? "ランキングへ" : "ホームへ";
-  root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="${backTo}">${icon("back")}</a>
-    <h1>${name}</h1><span class="count"></span><span class="clock"></span><div class="progress"><i></i></div></header>
+  root.innerHTML = `<main class="play"><header class="bar"><a class="back" href="#/" aria-label="戻る">${icon("back")}</a>
+    <h1>${name}${year === latestYear() ? "" : `<small>${year}年</small>`}</h1><span class="count"></span><span class="clock"></span><div class="progress"><i></i></div></header>
     <div class="board${level === "easy" && id.startsWith("region-") ? " region" : ""}"><div class="map-host"></div><aside class="tray" aria-label="ピーストレイ"></aside></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!, side = root.querySelector<HTMLElement>(".tray")!;
   let persist = () => {};
@@ -38,7 +38,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     let done = false, selected: string | null = null, messageTimer = 0;
     const tries = new Map<string,number>();
     host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント<span class="hint-count">${state.hints || ""}</span></button><button class="kana">かな</button><button class="turn-toggle">1枚ずつ</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
-      <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所に置いてください。タップでも置けます</p></div><i class="cross" hidden></i>`);
+      <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所へ運ぶか、そこをタップ</p></div><i class="cross" hidden></i>`);
     const tools = host.querySelector<HTMLElement>(".map-tools")!, turnButton = host.querySelector<HTMLButtonElement>(".turn-toggle")!;
     const kanaButton = host.querySelector<HTMLButtonElement>(".kana")!, tidyButton = host.querySelector<HTMLButtonElement>(".tidy")!, toast = host.querySelector<HTMLElement>(".toast")!,
       intro = host.querySelector<HTMLElement>(".tutorial")!, cross = host.querySelector<HTMLElement>(".cross")!;
@@ -60,7 +60,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       ghostText.textContent = [prefNote(p,id,level),kana ? p.yomi : p.name].filter(Boolean).join(" ");
       const s = view.scale(), b = ghostText.getBBox(), half = b.height/2;
       let y = client[1];
-      if (p.width*s < b.width*.9) {
+      if (!view.roomy(p,b)) {
         y = client[1]+(p.top-p.center[1])*s-6-half;
         if (y < half) y = client[1]+(p.top+p.height-p.center[1])*s+6+half; // 画面の上からはみ出すときは下へ
       }
@@ -98,7 +98,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         }
         selected = key;
         if (keyboard && key) { view.canvas.focus(); mark([view.canvas.clientWidth/2,view.canvas.clientHeight/2]); }
-      }, ghost:moveGhost,
+      }, ghost:moveGhost, keep:()=>tutorial,
       zone(ids) { view.zone(ids.length ? data.border(new Set(ids)) : ""); },
       pass(round) {
         state.passes = (state.passes ?? 0)+1; persist();
@@ -282,22 +282,23 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     host.querySelector(".hint")!.addEventListener("click",()=>hint(true),{signal});
     document.addEventListener("visibilitychange",()=> { if (document.hidden) persist(); },{signal});
     window.addEventListener("pagehide",persist,{signal});
+    // 別のタブで同じ地図を進めたら、このタブで次に置くまで保存しない（進んだ記録を古い記録で消さない）
+    window.addEventListener("storage",e => { if (e.key === `shikuty:${year}:game:${id}:${level}`) touched = false; },{signal});
     signal.addEventListener("abort",()=> { clearTimeout(messageTimer); ghost.remove(); },{once:true});
     if (tutorial) {
       const largest = data.pieces.reduce((a,b) => a.area >= b.area ? a : b);
       intro.hidden = false; cards.choose(largest.id); cards.scrollTo(largest.id);
     } else if (!away.size && (data.frame[2] < data.view[0] || data.frame[3] < data.view[1])) message("離島は「全体」で見えます");
-    // 時間切れ。続けると経過時間に切り替えて最後まで測り、やめると途中の記録を消す
+    // 時間切れ。続けると経過時間に切り替えて最後まで測る。ホームへ戻っても、途中の記録は残す
     function timeUp() {
       if (done || signal.aborted) return;
       persist(); done = true; cross.hidden = true; side.hidden = true; tools.hidden = true; view.clearHint();
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result timeup"><div role="status" aria-live="polite"><h2 tabindex="-1">時間切れ</h2><p class="result-time">${placed.size} / ${pieces.size}</p><p>${state.limit!/60}分で置けた数</p></div>
         <button class="primary next">このまま続ける</button><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
-      const sheet = board.querySelector<HTMLElement>(".timeup")!, end = () => save(year,id,level,null);
+      const sheet = board.querySelector<HTMLElement>(".timeup")!;
       sheet.querySelector("h2")!.focus({preventScroll:true});
-      sheet.querySelector(".again")!.addEventListener("click",()=> { end(); restart(); },{signal});
-      sheet.querySelector("a")!.addEventListener("click",end,{signal});
+      sheet.querySelector(".again")!.addEventListener("click",()=> { save(year,id,level,null); restart(); },{signal});
       sheet.querySelector(".next")!.addEventListener("click",()=> {
         state.extra = true; time.free(state.limit!); done = false; sheet.remove(); board.classList.remove("finished"); // 時間切れの画面を見ていた間は数えない
         side.hidden = false; tools.hidden = false; persist(); view.canvas.focus();
@@ -309,13 +310,13 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       const opened = [now.forecast && !before.forecast && "天気予報の地域", now.local && !before.local && "細かい地域"].filter(Boolean);
       const gap = record === null ? 0 : record-state.seconds;
       const compare = record === null ? "" : `<p class="stats">${gap > 0 ? "前の" : "自己"}ベスト ${formatTime(record)} ${gap > 0 ? "より "+formatTime(gap)+" 速い" : gap < 0 ? "まで、あと "+formatTime(-gap) : "と同じ"}</p>`;
-      view.showAll(); view.zone(""); cross.hidden = true; side.hidden = true; tidyButton.hidden = true;
+      view.showAll(); view.zone(""); cross.hidden = true; side.hidden = true; tidyButton.hidden = true; turnButton.hidden = true;
       host.querySelector<HTMLButtonElement>(".hint")!.hidden = true;
       const board = root.querySelector<HTMLElement>(".board")!; board.classList.add("finished");
       board.insertAdjacentHTML("beforeend",`<section class="result"><button class="dismiss" aria-label="結果を閉じる">${icon("close")}</button>
         <div aria-live="polite" role="status"></div><a class="button primary next"></a><div class="result-sub"><button class="again">もう一度</button><a class="button" href="#/">${backTo}</a></div></section>`);
       const sheet = board.querySelector<HTMLElement>(".result")!;
-      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.passes || turn ? `<p>パス ${state.passes ?? 0} 回</p>` : ""}${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}${opened.length ? `<p class="opened">${icon("check")}都道府県の地図を「${opened.join("」「")}」で絞り込めるようになりました</p>` : ""}`;
+      sheet.querySelector('[role="status"]')!.innerHTML = `<h2 tabindex="-1">${name}、完成！</h2><p class="result-time">${formatTime(state.seconds)}</p><p>ヒント ${state.hints} 回</p>${state.passes || turn ? `<p>パス ${state.passes ?? 0} 回</p>` : ""}${state.limit ? `<p>${state.limit/60}分${state.extra ? "を超えて" : "以内に"}完成</p>` : ""}${improved && record !== null ? '<p class="best-badge">自己ベスト更新</p>' : ""}${compare}${opened.length ? `<p class="opened">${icon("check")}都道府県の地図を「${opened.join("」「")}」で絞り込めるようになりました</p>` : ""}`;
       sheet.querySelector(".result-time")!.before(shareButton(data,level,state.seconds,signal));
       const link = sheet.querySelector<HTMLAnchorElement>(".next")!;
       if (isCity(id)) {
@@ -354,6 +355,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         const next = prefs[(prefs.indexOf(id)+1)%prefs.length];
         link.href = "#/play/"+year+"/"+next+"/"+level;
         link.innerHTML = `<small>次の都道府県</small>${mapName(next)}`;
+        link.style.visibility = "hidden"; // となりの県が決まるまで出さない（押す直前に行き先が変わらないように）
         void loadMap(year,"japan",signal).then(japan => {
           if (signal.aborted) return;
           const index = japan.pieces.findIndex(p => p.id === id.slice(5));
@@ -362,7 +364,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
             link.href = "#/play/"+year+"/"+neighbor+"/"+level;
             link.innerHTML = `<small>となり</small>${mapName(neighbor)}`;
           }
-        }).catch(()=> { /* Keep the next prefecture link if the neighbors cannot be loaded. */ });
+        }).catch(()=> { /* Keep the next prefecture link if the neighbors cannot be loaded. */ }).finally(()=> { link.style.visibility = ""; });
       }
       sheet.querySelector("h2")!.focus({preventScroll:true});
       sheet.querySelector(".again")!.addEventListener("click",restart,{signal});

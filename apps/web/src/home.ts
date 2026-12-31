@@ -1,8 +1,8 @@
-import { cityIds, counts, isCity, isWards, mapName, openMap, prefOf, regionId, validMap, validYear, latestYear, wardIds, yearDate, yearLabel, years } from "./maps.ts";
+import { cityIds, counts, isCity, isWards, mapName, mapTitle, openMap, prefOf, regionId, validMap, validYear, latestYear, wardIds, yearDate, yearLabel, years } from "./maps.ts";
 import { mapView, type MapView } from "./map-view.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
-import { best, cleared, configure, conquest, LIMITS, progress, save, settings, unlocked } from "./store.ts";
+import { best, cleared, mastered, configure, conquest, LIMITS, progress, save, settings, unlocked } from "./store.ts";
 import { formatTime, levels, type Level } from "./rules.ts";
 import { icon, mark } from "./icons.ts";
 import { hasRelief } from "./relief.ts";
@@ -52,7 +52,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   let pref = isCity(id) || isWards(id) ? prefOf(id) : scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
   let region = scope === "region" ? id : regionId(pref.slice(5));
   let city = isCity(id) ? id : firstCity(pref) ?? cities[0];
-  const records = new Map(PREFECTURES.map(p => [p.code,cleared(year,"pref-"+p.code)]));
+  const records = new Map(PREFECTURES.map(p => [p.code,mastered(year,p.code)]));
   const { prefectures, regions } = cities.length ? {
     prefectures:maps.pref.filter(key => records.get(key.slice(5))! >= 1).length,
     regions:REGIONS.map((r,i) => {
@@ -117,9 +117,10 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     root.querySelector(".stats")!.textContent = record !== null ? "自己ベスト "+formatTime(record) : "";
     start.href = "#/play/"+year+"/"+id+"/"+level;
     const rest = saved?.limit && !saved.extra ? "・残り "+formatTime(Math.max(0,saved.limit-Math.floor(saved.seconds))) : "";
-    const detail = saved ? `つづき ${saved.placed.length} / ${size[id]}${rest}` : `${size[id]}ピース`;
-    start.innerHTML = `<span>${mapName(id).replace(/地方$/, "")}${isWards(id) ? "の区" : ""}<small>${detail}</small></span>${icon("arrow")}`;
+    const detail = saved ? `つづき ${saved.placed.length} / ${size[id]}${rest}` : `${level.toUpperCase()}・${size[id]}ピース${limit === "0" ? "" : "・"+limit+"分"}`;
+    start.innerHTML = `<span>${mapTitle(id).replace(/地方$/, "")}<small>${detail}</small></span>${icon("arrow")}`;
     root.querySelector<HTMLButtonElement>(".reset")!.hidden = !saved;
+    root.querySelector('[data-group="limit"]')!.previousElementSibling!.textContent = saved ? "制限時間（最初から始めるとき）" : "制限時間"; // つづきは、始めたときの制限時間のまま
     root.querySelector<HTMLAnchorElement>(".look-link")!.href = "#/look/"+year+"/"+id;
     root.querySelector<HTMLAnchorElement>(".quiz-link")?.setAttribute("href","#/quiz/"+year+"/"+id);
   }
@@ -148,7 +149,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
       setMap(key in size ? key : maps[el.value][0]);
     }
   }, {signal});
-  root.querySelector(".reset")!.addEventListener("click", () => { save(year,id,level,null); start.click(); }, {signal});
+  root.querySelector(".reset")!.addEventListener("click", () => { if (!confirm("途中の記録を消して、最初から始めますか？")) return; save(year,id,level,null); start.click(); }, {signal});
   const host = root.querySelector<HTMLElement>(".home-map")!;
   openMap(host,year,"home",signal,data => {
     view = mapView(host,data,"home",signal);

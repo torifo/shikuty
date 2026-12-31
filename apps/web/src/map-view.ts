@@ -96,6 +96,8 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     // Include the white outline on all four sides.
     return { label,x,y,left:x+b.x-2,top:y+b.y-2,right:x+b.x+b.width+2,bottom:y+b.y+b.height+2 };
   }
+  // 名前を中に書いても形が見える広さがあるか
+  const roomy = (p: Piece, b: { width: number; height: number }) => p.width*scale() >= b.width*.9 && p.area*scale()**2 >= b.width*b.height*3;
   const onScreen = (b: LabelBox) => b.left >= 0 && b.top >= 0 && b.right <= width && b.bottom <= height;
   let pulledBack = true, united = false;
   function labelLayout() {
@@ -112,7 +114,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       const b = text.bounds, x = screen(at)[0], top = screen(shift([0,p.top]))[1], bottom = screen(shift([0,p.top+p.height]))[1];
       // 名前より小さいピースは、形が隠れないよう外側を先に試す
       const inside = p.labelPoints.map(point => screen(shift(point))), outside: Point[] = [[x,top-4-b.y-b.height],[x,bottom+4-b.y]];
-      add(text, [], p.width*s < b.width*.9 ? [...outside,...inside] : [...inside,...outside]);
+      add(text, [], roomy(p,b) ? [...inside,...outside] : [...outside,...inside]);
     }
     if (united) {
       for (const g of groups) add(g.text,g.points);
@@ -130,11 +132,15 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       for (const p of ordered) {
         if (!placed.has(p.id) || grouped.has(p.id)) continue;
         const text = texts.get(p.id)!, b = text.bounds;
-        // クイズの答えは、名前より小さい所でも必ず出し、場所を隠さないよう上か下に置く
-        if (mode === "quiz" && p.width*s < b.width*.9) {
-          const [x,top] = screen([p.center[0],p.top]), bottom = top+p.height*s;
-          add(text,[],[[x,top-4-b.y-b.height],[x,bottom+4-b.y]]);
-        } else if (mode === "quiz" || text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
+        // クイズの答えは必ず名前を出す。広くない所は形を隠さないよう外側に、もう片方の答えにも重ならない側を先に試して置く
+        if (mode === "quiz") {
+          const [x,top] = screen([p.center[0],p.top]), bottom = top+p.height*s, y = screen(p.center)[1]-b.y-b.height/2, side = (p.width*s+b.width)/2+6;
+          const outside: Point[] = [[x,top-4-b.y-b.height],[x,bottom+4-b.y],[x+side,y],[x-side,y]];
+          const others = ordered.filter(q => q !== p && placed.has(q.id)).map(q => [...screen([q.center[0]-q.width/2,q.top]),q.width*s,q.height*s]);
+          const covers = (q: Point) => { const c = candidate(text,q); return others.some(([l,t,w,h]) => c.left < l+w && c.right > l && c.top < t+h && c.bottom > t); };
+          const fits = roomy(p,b);
+          add(text,fits ? p.labelPoints : [],fits ? [] : [...outside.filter(q => !covers(q)),...outside.filter(covers)]);
+        } else if (text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
       }
     }
     const visible = new Set<Label>();
@@ -307,6 +313,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       for (const g of nodes.values()) g.setAttribute("aria-hidden",String(on));
     },
     onChange(callback: () => void) { onViewChange = callback; },
+    roomy,
     tell(ids: string[]) { placed.clear(); for (const id of ids) placed.add(id); labelLayout(); }, // クイズで、答えた所の名前だけを出す
     labelVisible(id: string) { return texts.get(id)?.el.style.visibility === ""; },
     reveal(point: Point) {

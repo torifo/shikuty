@@ -47,6 +47,9 @@ export function mapName(id: string) {
   return name === "北海道" ? name : name + "地方";
 }
 
+// 画面の見出しと送る文に使う名前。市の名前だけだと「今の市」の地図と区別がつかない
+export const mapTitle = (id: string) => mapName(id)+(isWards(id) ? "の区" : "");
+
 export async function loadMap(year: string, id: string, signal: AbortSignal) {
   const urls = import.meta.glob<string>("./maps/*/*.json", { query: "?url", import: "default", eager: true });
   const file = isCity(id) ? prefOf(id) : isArea(id) ? "japan" : id;

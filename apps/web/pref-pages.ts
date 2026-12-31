@@ -142,7 +142,7 @@ h1,h2,h3{font-family:var(--head);line-height:1.4;text-wrap:balance;word-break:ke
 .print{min-height:46px;margin-top:10px;padding:0 16px;border:1px solid var(--main);border-radius:var(--r);background:var(--card);color:var(--main);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .go{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.go a{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border:1px solid var(--main);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.go .first{background:var(--main);color:var(--white)}
 table{width:100%;border-collapse:collapse;background:var(--card);font-size:15px}th,td{padding:8px 10px;border:1px solid var(--line);text-align:left;vertical-align:top}thead th{background:var(--plate);font-size:13px;white-space:nowrap}tbody th{width:9.5em}td:nth-child(2){width:11em;color:var(--sub)}
-@media(max-width:560px){table{font-size:14px}th,td{padding:7px 8px}tbody th{width:6.6em}td:nth-child(2){width:7.2em}}
+@media(max-width:560px){table{font-size:14px}table,tbody{display:block}thead{display:none}tbody tr{display:grid;grid-template-columns:auto 1fr;gap:0 10px;padding:8px 10px;border-bottom:1px solid var(--line)}tbody th,td,td:nth-child(2){width:auto;padding:0;border:0}td:nth-child(3){grid-column:1/-1;font-size:13px}td:nth-child(3)::before{content:"1950年は "}.go a{padding:0 14px}}
 ul.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}.list a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.list small{display:block;color:var(--sub);font-weight:500}ul.names{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px 8px}.names li{padding:4px 0;border-bottom:1px solid var(--line);line-height:1.5}
 footer,.note{font-size:13px;color:var(--sub)}footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line)}
 @page{margin:12mm}@page tall{size:A4 portrait}@page wide{size:A4 landscape}
@@ -207,7 +207,7 @@ function prefPage(p: Pref) {
   const playable = merged.filter(t => "city-" + t.id in p.cityMaps).slice(0, 6);
   const row = (t: Town) => {
     const list = olds(t.id), same = list.length === 1 && list[0].name === t.name;
-    return `<tr id="m${t.id}"><th scope="row">${text(fullName(t))}</th><td>${text(t.yomi)}</td><td>${!list.length ? "1950年の地図に無い" : same ? "同じ" : `${list.length > 1 ? `<b>${list.length}</b>：` : ""}${list.map(o => text(fullName(o))).join("、")}`}</td></tr>`;
+    return `<tr id="m${t.id}"><th scope="row">${text(fullName(t))}</th><td>${text(t.yomi)}</td><td>${!list.length ? "地図に無い" : same ? "同じ" : `${list.length > 1 ? `<b>${list.length}</b>：` : ""}${list.map(o => text(fullName(o))).join("、")}`}</td></tr>`;
   };
   const groups = p.areas.flatMap(([, cells]) => cells).map(([name, ids]) => ({ name, towns: p.now.filter(t => ids.includes(t.id.slice(2))) })).filter(g => g.towns.length);
   const lead = merged[0];

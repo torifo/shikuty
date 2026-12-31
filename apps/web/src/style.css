@@ -119,6 +119,7 @@ button.era { background:none; font:inherit; font-size:13px; cursor:pointer }
 .result .opened { display:flex; align-items:center; gap:6px; margin-top:6px; color:var(--ok); font-weight:700 }
 .opened .icon { width:18px; height:18px; flex:none }
 /* 都道府県ランキング */
+.rank .bar { height:56px }
 .rank-body { max-width:760px; margin:0 auto; padding:16px clamp(12px,4vw,24px) calc(32px + env(safe-area-inset-bottom)) }
 .rank-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px }
 .rank-tabs button { padding:0 8px; font-size:clamp(13px,3.8vw,16px); white-space:nowrap }
@@ -174,14 +175,15 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .borders { fill:none; stroke:color-mix(in srgb,var(--edge) 78%,black); stroke-width:calc(2.2px * var(--k)); pointer-events:none }
 .c0 { --fill:var(--c0) } .c1 { --fill:var(--c1) } .c2 { --fill:var(--c2) } .c3 { --fill:var(--c3) } .c4 { --fill:var(--c4) }
 .piece-fill { fill:var(--fill,var(--plate)); fill-rule:evenodd; stroke:var(--edge); stroke-width:calc(.85px * var(--k)) }
-.home-map .piece { --fill:var(--home-land); cursor:pointer }
+.home-map .piece { --fill:var(--home-land) }
+.home-map [data-scope]:not([data-scope="japan"]) .piece { cursor:pointer }
 .home-map .chosen { --fill:var(--c0) }
 .home-map .record-1 { --fill:var(--record-easy) }
 .home-map .record-2 { --fill:var(--record-normal) }
 .home-map .record-3 { --fill:var(--ok) }
 .home-map .chosen .piece-fill { stroke:var(--main); stroke-width:calc(1.45px * var(--k)) }
 .home-map [data-scope]:not([data-scope="japan"]) .chosen .piece-fill { stroke:var(--accent); stroke-width:calc(2px * var(--k)); fill:color-mix(in srgb,var(--accent) 60%,var(--fill)) }
-.home-map .piece:hover .piece-fill,.raised .piece-fill { stroke:var(--accent); stroke-width:calc(2.5px * var(--k)); fill:var(--c1) }
+.home-map [data-scope]:not([data-scope="japan"]) .piece:hover .piece-fill,.raised .piece-fill { stroke:var(--accent); stroke-width:calc(2.5px * var(--k)); fill:var(--c1) }
 .raised .piece-fill { transform:translateY(-1px) }
 .nation .piece { cursor:pointer }
 /* 標高の絵があるときの塗り。隣のピースと見分けがつくよう境界線は少し濃くする */
@@ -198,6 +200,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .play,.look,.area { height:100vh; height:100dvh; display:grid; grid-template-rows:56px minmax(0,1fr); padding-left:env(safe-area-inset-left) }
 .bar { display:flex; align-items:center; gap:clamp(6px,2vw,16px); padding:0 max(clamp(8px,2vw,24px),env(safe-area-inset-right)) 0 clamp(8px,2vw,24px); position:relative; background:var(--card); border-bottom:var(--divider) }
 .bar h1 { font-size:clamp(16px,3vw,23px); line-height:1.2; margin-right:auto }
+.bar h1 small { margin-left:8px; font:700 13px var(--body); color:var(--sub); white-space:nowrap }
 .back { width:46px; flex:none; padding:0; border-color:var(--clear); background:var(--clear) }
 .count { font:700 14px var(--body); color:var(--sub); font-variant-numeric:tabular-nums; white-space:nowrap }
 .clock,.result-time { font-variant-numeric:tabular-nums; font-weight:700 }
@@ -361,7 +364,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .home .lead { margin:-24px 0 26px }
   .home-grid { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:28px clamp(22px,4vw,52px) }
   .scope-block { margin-bottom:28px }
-  .install { left:auto; right:24px; bottom:24px }
+  .install { left:24px; right:auto; bottom:24px } /* 右下は「始める」ボタンに重なる */
   .scope-block .segment label { height:68px; font-size:17px }
   .scope-block .segment small { font-size:13px }
 }
@@ -385,7 +388,7 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
   .pick > div,.pick .button { flex:none }
   .pick > div { margin-bottom:6px }
   .board:has(.result) .zoom-tools { visibility:hidden } /* 結果の枠の下からのぞくので、閉じるまで隠す */
-  .result { position:absolute; right:env(safe-area-inset-right); bottom:env(safe-area-inset-bottom); border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:280px; max-height:calc(100% - 28px) }
+  .result { position:absolute; right:env(safe-area-inset-right); bottom:env(safe-area-inset-bottom); border:1px solid var(--line); border-radius:var(--r); margin:14px; padding:20px; width:312px; max-height:calc(100% - 28px) }
 }
 /* 縦に余裕のある広い画面の1枚ずつは、カードを大きくしてトレイの真ん中に置く（上に小さく固まらないように） */
 @media(min-width:768px) and (min-height:600px) {

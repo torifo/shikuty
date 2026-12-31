@@ -2,7 +2,7 @@ import { cityIds, counts, mapName, openMap } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { REGIONS } from "./regions.ts";
 import { best, cleared, progress, settings } from "./store.ts";
-import { formatTime, levels } from "./rules.ts";
+import { formatTime } from "./rules.ts";
 import { icon } from "./icons.ts";
 
 // 地方の制覇の地図。制覇した県には地形が出て、まだの県は紙の色。県を選んで、そのまま始められる
@@ -27,12 +27,12 @@ export function mount(root: HTMLElement, {year,id}: {year: string; id: string}) 
     const p = prefs.get(code);
     if (!p?.goals.length) return;
     active = code; raise(code);
-    const saved = progress(year,p.next,level), highest = cleared(year,p.next);
+    const saved = progress(year,p.next,level), record = best(year,p.next,level);
     pick.querySelector("h2")!.textContent = mapName("pref-"+code);
     pick.querySelector(".stats")!.textContent = [p.conquered ? "制覇" : "", cities.length ? `今の市 ${p.done} / ${p.goals.length}`
-      : saved ? `つづき ${saved.placed.length} / ${size[p.next]}` : highest ? `自己ベスト ${formatTime(best(year,p.next,levels[highest-1])!)}` : p.conquered ? "" : "まだ"].filter(Boolean).join("　");
+      : saved ? `つづき ${saved.placed.length} / ${size[p.next]}` : record !== null ? `自己ベスト ${formatTime(record)}` : p.conquered ? "" : "まだ"].filter(Boolean).join("　");
     start.href = `#/play/${year}/${p.next}/${level}`;
-    start.innerHTML = `<span>${cities.length ? mapName(p.next)+"を" : ""}${saved ? "つづきから" : highest ? "もう一度" : "はじめる"}<small>${level.toUpperCase()}・${size[p.next]}ピース</small></span>${icon("arrow")}`;
+    start.innerHTML = `<span>${cities.length ? mapName(p.next)+"を" : ""}${saved ? "つづきから" : record !== null ? "もう一度" : "はじめる"}<small>${level.toUpperCase()}・${size[p.next]}ピース</small></span>${icon("arrow")}`;
   }
   // はじめは、途中の県 → まだの県 の順に選んでおく
   choose((all.find(p => p.going) ?? all.find(p => !p.conquered) ?? all[0]).code);

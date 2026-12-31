@@ -1,4 +1,4 @@
-import { isCity, latestYear, mapName, type MapData } from "./maps.ts";
+import { isCity, latestYear, mapTitle, type MapData } from "./maps.ts";
 import { icon } from "./icons.ts";
 import { shareText, spellTime, type Level } from "./rules.ts";
 
@@ -15,7 +15,7 @@ async function picture(data: MapData, seconds: number) {
     g.fillStyle = color(tone); g.fillText(value,x,y);
     return x+g.measureText(value).width;
   };
-  await Promise.all(["head","body"].map(font => document.fonts.load(`700 48px ${color(font)}`,"いまの市町村ピース"+mapName(data.id))));
+  await Promise.all(["head","body"].map(font => document.fonts.load(`700 48px ${color(font)}`,"いまの市町村ピース"+mapTitle(data.id))));
   g.fillStyle = color("paper"); g.fillRect(0,0,W,H);
   const [x,y,w,h] = data.frame, s = Math.min(box/w,(H-90)/h);
   g.save(); g.beginPath(); g.rect(W-60-box,0,box+60,H); g.clip(); // 遠い離島が文字に重ならないように
@@ -27,8 +27,8 @@ async function picture(data: MapData, seconds: number) {
   }
   g.restore();
   text("シクティ　日本地図のパズル",92,26,"main");
-  if (city) { text(`いまの${mapName(data.id)}は`,190,52,"ink","head"); text(`${data.year}年に`,262,52,"ink","head"); }
-  else text(old+(data.id === "japan" ? "日本地図" : mapName(data.id)),226,60,"ink","head");
+  if (city) { text(`いまの${mapTitle(data.id)}は`,190,52,"ink","head"); text(`${data.year}年に`,262,52,"ink","head"); }
+  else text(old+(data.id === "japan" ? "日本地図" : mapTitle(data.id)),226,60,"ink","head");
   text(city ? "の市町村" : "ピース",420,44,"ink","head",text(count,420,150,"accent")+10);
   text(`${spellTime(seconds)}で組みました`,496,34,"sub");
   text("shikuty.opus.riumu.net",590,26,"main");
@@ -40,10 +40,10 @@ async function picture(data: MapData, seconds: number) {
 // 結果を送るボタン。スマホは絵を付けて共有の画面を、PC は文とリンクを入れた X の投稿画面を開く
 export function shareButton(data: MapData, level: Level, seconds: number, signal: AbortSignal) {
   const phone = !!navigator.share && matchMedia("(pointer:coarse)").matches;
-  const text = shareText({ city:isCity(data.id), name:data.id === "japan" ? "日本地図" : mapName(data.id), year:data.year === latestYear() ? "" : data.year, count:data.pieces.length, seconds });
+  const text = shareText({ city:isCity(data.id), name:data.id === "japan" ? "日本地図" : mapTitle(data.id), year:data.year === latestYear() ? "" : data.year, count:data.pieces.length, seconds });
   const url = `${location.origin}/#/play/${data.year}/${data.id}/${level}`;
   const button = document.createElement("button");
-  button.className = "share"; button.innerHTML = icon("share")+(phone ? "結果を送る" : "Xに送る");
+  button.className = "share"; button.innerHTML = icon("share")+(phone ? "結果を送る" : "X（Twitter）に送る");
   let files: File[] = [];
   // 押してから作ると、ブラウザが共有の画面を開かせてくれないことがある。絵が作れなくても文は送れる
   if (phone) picture(data,seconds).then(file => { if (file && navigator.canShare?.({files:[file]})) files = [file]; }).catch(()=>{});

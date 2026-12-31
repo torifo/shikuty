@@ -56,7 +56,7 @@ export function mount(root: HTMLElement, {id,restart}: {id: string; restart: () 
   // 全国は 1950 年の地図より前は総務省の数、それからは地図から東京 23 区と北方領土の 6 村を除いて公式の数え方に合わせる
   const total = (y: number) => !nation ? map.count(y) : y < 1950.75 ? countAt(y) : map.count(y)-29;
   const unit = id === "pref-13" || id === "region-3" ? "市区町村" : "市町村";
-  const amount = (gap: string) => (atEnd() || (!nation && map.years.includes(year)) ? format(total(year)) : "約"+gap+format(nation ? Math.round(total(year)/100)*100 : total(year)))+gap+unit;
+  const amount = (gap: string) => (atEnd() || (!nation && map.years.includes(year)) ? format(total(year)) : "約"+gap+format(nation ? Math.round(total(year)/100)*100 : total(year) < 100 ? total(year) : Math.round(total(year)/10)*10))+gap+unit;
   const valueText = () => Math.floor(year)+"年、"+amount("");
   function describe() {
     track.setAttribute("aria-valuenow",String(Math.floor(year)));

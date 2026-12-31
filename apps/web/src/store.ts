@@ -82,13 +82,16 @@ export const invite = () => write("shikuty:offered", true);
 export function cleared(year: string, map: string) {
   return levels.reduce((highest, level, i) => best(year, map, level) === null ? highest : i + 1, 0);
 }
-// 都道府県は地図をどれかの難易度で完成した数。地方は県を全部制覇したか、地方の地図を完成したもの
+// 県の制覇。その県の地図か、その県が入る地方の地図を完成したら制覇（値は難易度 1〜3、まだなら 0）
+export const mastered = (year: string, code: string) =>
+  Math.max(cleared(year, "pref-" + code), cleared(year, "region-" + (1 + REGIONS.findIndex(r => r.prefCodes.includes(code)))));
+// 都道府県は制覇した県の数。地方は、その中の県を全部制覇したもの
 export function conquest(year: string) {
-  const done = new Set(PREFECTURES.filter(p => cleared(year, "pref-" + p.code)).map(p => p.code));
+  const done = new Set(PREFECTURES.filter(p => mastered(year, p.code)).map(p => p.code));
   const regions = REGIONS.map((r, i) => {
     const count = r.prefCodes.filter(code => done.has(code)).length;
-    const conquered = count === r.prefCodes.length || cleared(year, "region-" + (i + 1)) > 0;
-    return { id: i + 1, name: r.name, count: conquered ? r.prefCodes.length : count, total: r.prefCodes.length, conquered };
+    const conquered = count === r.prefCodes.length;
+    return { id: i + 1, name: r.name, count, total: r.prefCodes.length, conquered };
   });
   return { prefectures: done.size, regions };
 }

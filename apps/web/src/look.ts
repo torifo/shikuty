@@ -1,4 +1,4 @@
-import { isCity, isWards, lookable, mapName, openMap, pieceName, prefOf, validMap, yearLabel, years } from "./maps.ts";
+import { isCity, isWards, lookable, mapName, mapTitle, openMap, pieceName, prefOf, validMap, yearLabel, years } from "./maps.ts";
 import { mapView } from "./map-view.ts";
 import { configure, settings } from "./store.ts";
 import { arrange } from "./rules.ts";
@@ -12,8 +12,8 @@ export function mount(root: HTMLElement, {year,id,restart}: {year: string; id: s
   carry = null;
   let {kana,level} = settings();
   configure({year});
-  root.innerHTML = `<main class="look${id === "japan" ? " nation" : ""}"><header class="bar"><a class="back" href="#/" aria-label="戻る">${icon("back")}</a><h1>${mapName(id)}</h1>
-    ${validMap(year,id) ? `<a class="button primary" href="#/play/${year}/${id}/${level}">ピースを置く</a>` : ""}</header><div class="map-host"></div></main>`;
+  root.innerHTML = `<main class="look${id === "japan" ? " nation" : ""}"><header class="bar"><a class="back" href="#/" aria-label="戻る">${icon("back")}</a><h1>${mapTitle(id)}</h1>
+    ${validMap(year,id) ? `<a class="button primary" href="#/play/${year}/${id}/${level}">パズルで遊ぶ</a>` : ""}</header><div class="map-host"></div></main>`;
   const host = root.querySelector<HTMLElement>(".map-host")!;
   openMap(host,year,id,signal,data => {
     const view = mapView(host,data,"look",signal);
