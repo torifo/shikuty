@@ -1,4 +1,4 @@
-import { cityIds, counts, isCity, mapName, openMap, regionId, validMap, validYear, latestYear, yearDate, yearLabel, years } from "./maps.ts";
+import { cityIds, counts, isCity, isWards, mapName, openMap, prefOf, regionId, validMap, validYear, latestYear, wardIds, yearDate, yearLabel, years } from "./maps.ts";
 import { mapView, type MapView } from "./map-view.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
@@ -35,21 +35,21 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     region:REGIONS.map((_,i) => "region-"+(i+1)).filter(key => key in size)
   };
   const scopes = [cities.length ? "city" : "japan","pref","region"].filter(scope => maps[scope].length);
-  const cityPref = (key: string) => "pref-"+key.slice(5,7);
-  const byPref = new Map<string,string[]>();
-  for (const key of cities) {
-    const p = cityPref(key);
-    if (!byPref.has(p)) byPref.set(p,[]);
-    byPref.get(p)!.push(key);
-  }
+  const splitByPref = (keys: string[]) => {
+    const found = new Map<string,string[]>();
+    for (const key of keys) found.set(prefOf(key),[...found.get(prefOf(key)) ?? [],key]);
+    return found;
+  };
+  const byPref = splitByPref(cities), wards = splitByPref(wardIds(year)); // wards は、区の地図がある政令市
+  const scopeOf = (key: string) => isWards(key) ? "pref" : key.split("-")[0]; // 政令市の区は「市区町村」の中で選ぶ
   function firstCity(p: string) {
     const keys = byPref.get(p) ?? [];
     return keys.find(key => !done.has(key)) ?? keys[0];
   }
-  const savedMap = isCity(s.map) && !cities.length ? cityPref(s.map) : s.map;
-  let id = scopes.includes(savedMap.split("-")[0]) && validMap(year,savedMap) ? savedMap : firstCity(savedMap) ?? maps[scopes[0]][0];
-  let level = s.level, limit = String(s.limit), scope = id.split("-")[0];
-  let pref = isCity(id) ? cityPref(id) : scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
+  const savedMap = isCity(s.map) && !cities.length || isWards(s.map) && !(s.map in size) ? prefOf(s.map) : s.map;
+  let id = scopes.includes(scopeOf(savedMap)) && validMap(year,savedMap) ? savedMap : firstCity(savedMap) ?? maps[scopes[0]][0];
+  let level = s.level, limit = String(s.limit), scope = scopeOf(id);
+  let pref = isCity(id) || isWards(id) ? prefOf(id) : scope === "pref" ? id : "pref-"+(scope === "region" ? REGIONS[Number(id.slice(7))-1].prefCodes[0] : "01");
   let region = scope === "region" ? id : regionId(pref.slice(5));
   let city = isCity(id) ? id : firstCity(pref) ?? cities[0];
   const records = new Map(PREFECTURES.map(p => [p.code,cleared(year,"pref-"+p.code)]));
@@ -71,7 +71,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     <section class="settings">
     ${segment("level","難易度",levels,["EASY","NORMAL","HARD"])}<p class="description"></p>
     ${segment("limit","制限時間",LIMITS.map(String),LIMITS.map(m => m ? m+"分" : "なし"))}
-    <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
+    <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><div class="more-links"><a class="look-link">完成した地図を見る</a>${year === latestYear() ? `<a class="look-link quiz-link">場所当てクイズ</a>` : ""}</div></div></section></div>
     <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li><a${r.conquered ? ' class="conquered"' : ""} href="#/area/${year}/${r.id}"><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span>${icon("next")}</a></li>`).join("")}</ul><a class="button rank-entry" href="#/rank"><span>都道府県ランキング<small>市区町村の数・1920年から減った数</small></span>${icon("arrow")}</a><a class="button rank-entry" href="/pref/"><span>都道府県ごとの市区町村一覧<small>地図・読み方・1950年の市区町村</small></span>${icon("arrow")}</a></section>
     <section class="conquest soon"><h2>制覇で解放</h2><ul>${rewards()}</ul></section>
     <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}国道：「<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>」を加工して作成。市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。合併の日付の一部：<a href="https://www.wikidata.org/">Wikidata</a>。地域の分け方：気象庁「<a href="https://www.jma.go.jp/jma/kishou/know/saibun/">全国の細分区域</a>」を加工して作成。一部の小さな島は省いています。</footer></main>`;
@@ -85,7 +85,9 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
       group.querySelector<HTMLInputElement>(`[value="${value}"]`)!.checked = true;
     }
     select.hidden = scope === "japan"; select.replaceChildren();
-    citySelect.hidden = scope !== "city"; citySelect.replaceChildren();
+    const cityWards = scope === "pref" ? wards.get(pref) ?? [] : [];
+    citySelect.hidden = scope !== "city" && !cityWards.length; citySelect.replaceChildren();
+    citySelect.setAttribute("aria-label",cityWards.length ? "県全体か、政令市の区か" : "今の市区町村");
     if (scope === "region") for (const key of maps.region) select.add(new Option(mapName(key),key));
     if (scope === "pref" || scope === "city") for (const [i,r] of REGIONS.entries()) {
       const group = document.createElement("optgroup"); group.label = mapName("region-"+(i+1));
@@ -95,7 +97,11 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
       }
       if (group.childElementCount) select.append(group);
     }
-    select.value = scope === "city" ? pref : id;
+    select.value = scope === "region" ? id : pref;
+    if (cityWards.length) {
+      for (const key of [pref,...cityWards]) citySelect.add(new Option(`${mapName(key)}${isWards(key) ? "の区" : "全体"}（${size[key]}）`,key));
+      citySelect.value = id;
+    }
     if (scope === "city") {
       for (const key of byPref.get(pref)!) citySelect.add(new Option(`${mapName(key)}（${size[key]}）`,key));
       citySelect.value = id;
@@ -112,15 +118,16 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     start.href = "#/play/"+year+"/"+id+"/"+level;
     const rest = saved?.limit && !saved.extra ? "・残り "+formatTime(Math.max(0,saved.limit-Math.floor(saved.seconds))) : "";
     const detail = saved ? `つづき ${saved.placed.length} / ${size[id]}${rest}` : `${size[id]}ピース`;
-    start.innerHTML = `<span>${mapName(id).replace(/地方$/, "")}<small>${detail}</small></span>${icon("arrow")}`;
+    start.innerHTML = `<span>${mapName(id).replace(/地方$/, "")}${isWards(id) ? "の区" : ""}<small>${detail}</small></span>${icon("arrow")}`;
     root.querySelector<HTMLButtonElement>(".reset")!.hidden = !saved;
     root.querySelector<HTMLAnchorElement>(".look-link")!.href = "#/look/"+year+"/"+id;
+    root.querySelector<HTMLAnchorElement>(".quiz-link")?.setAttribute("href","#/quiz/"+year+"/"+id);
   }
   function setMap(key: string) {
     if (!(key in size)) return;
-    id = key; scope = id.split("-")[0];
-    if (scope === "city") { city = id; pref = cityPref(id); region = regionId(pref.slice(5)); }
-    if (scope === "pref") { pref = id; region = regionId(id.slice(5)); }
+    id = key; scope = scopeOf(id);
+    if (scope === "city") { city = id; pref = prefOf(id); region = regionId(pref.slice(5)); }
+    if (scope === "pref") { pref = isWards(id) ? prefOf(id) : id; region = regionId(pref.slice(5)); }
     if (scope === "region") { region = id; if (regionId(pref.slice(5)) !== region) pref = "pref-"+REGIONS[Number(id.slice(7))-1].prefCodes[0]; }
     configure({map:id,level}); update();
   }
@@ -135,7 +142,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     if (!(el instanceof HTMLInputElement)) return;
     if (el.name === "level") { level = el.value as Level; setMap(id); return; }
     if (el.name === "limit") { limit = el.value; configure({limit:Number(limit)}); update(); return; }
-    if (el.value === "city") setMap(cityPref(city) === pref ? city : firstCity(pref) ?? cities[0]);
+    if (el.value === "city") setMap(prefOf(city) === pref ? city : firstCity(pref) ?? cities[0]);
     else {
       const key = el.value === "pref" ? pref : el.value === "region" ? region : "japan";
       setMap(key in size ? key : maps[el.value][0]);

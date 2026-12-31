@@ -5,6 +5,7 @@ import { shape, type Level, type Point, type Polygon } from "./rules.ts";
 import { lakePath, loadLakes } from "./lakes.ts";
 import { PREFECTURES } from "./prefectures.ts";
 import { REGIONS } from "./regions.ts";
+import { WARD_CITIES } from "./ward-cities.ts";
 
 // 年ごとのフォルダー maps/<年>/ から、年の一覧と各年のカタログ・注記を拾う
 // import.meta.glob は Vite の外（node の試験）では呼べないので、使う所で呼ぶ
@@ -30,12 +31,17 @@ export const validMap = (year: string, id: string) => validYear(year) && Object.
 // 昔の県はパズルには多すぎるものがある。見るだけなら全部の県を開ける
 export const lookable = (year: string, id: string) => validMap(year, id) || (validYear(year) && PREFECTURES.some(p => "pref-" + p.code === id));
 export const isCity = (id: string) => id.startsWith("city-");
+export const isWards = (id: string) => id.startsWith("ward-"); // 政令市の区の地図。ward-14100 は横浜市の 18 区
 export const isArea = (id: string) => id.startsWith("area-"); // 地方の制覇の地図。area-4 は中部地方の 9 県
 export const cityIds = (year: string) => Object.keys(counts(year)).filter(isCity).sort();
+export const wardIds = (year: string) => Object.keys(counts(year)).filter(isWards).sort();
+// 市の地図（今の市・政令市の区）がどの県にあるか
+export const prefOf = (id: string) => "pref-" + id.slice(5,7);
 export const regionId = (code: string) => "region-" + (1 + REGIONS.findIndex(r => r.prefCodes.includes(code)));
 export function mapName(id: string) {
   if (id === "japan") return "全国";
   if (isCity(id)) return Object.values(eraNotes()).map(era => era.cities?.[id.slice(5)]).find(name => name !== undefined)!;
+  if (isWards(id)) return WARD_CITIES[id.slice(5)];
   if (id.startsWith("pref-")) return PREFECTURES.find(p => p.code === id.slice(5))!.name;
   const name = REGIONS[Number(id.split("-")[1]) - 1].name;
   return name === "北海道" ? name : name + "地方";
@@ -43,7 +49,7 @@ export function mapName(id: string) {
 
 export async function loadMap(year: string, id: string, signal: AbortSignal) {
   const urls = import.meta.glob<string>("./maps/*/*.json", { query: "?url", import: "default", eager: true });
-  const file = isCity(id) ? "pref-" + id.slice(5,7) : isArea(id) ? "japan" : id;
+  const file = isCity(id) ? prefOf(id) : isArea(id) ? "japan" : id;
   loadLakes().catch(() => {}); // 地図と並べて取りに行く
   const res = await fetch(urls[`./maps/${year}/${file}.json`], { signal });
   if (!res.ok) throw Error("map");
@@ -90,7 +96,7 @@ function crop(topo: MapFile, keep: (p: Properties) => boolean): MapFile {
     groups: [] };
 }
 
-const prefOf = (g: { properties?: unknown }) => (g.properties as Properties).id.slice(0,2);
+const codeOf = (g: { properties?: unknown }) => (g.properties as Properties).id.slice(0,2);
 
 export function decodeMap(topo: MapFile, id: string) {
   const path = geoPath().digits(2);
@@ -110,7 +116,7 @@ export function decodeMap(topo: MapFile, id: string) {
       return path(mesh(topo, collection, (a,b) => a === b ? has(a) : has(a) !== has(b))) ?? "";
     },
     // 地方の地図の県境
-    borders: path(mesh(topo, collection, (a,b) => a !== b && id.startsWith("region-") && prefOf(a) !== prefOf(b))) ?? "",
+    borders: path(mesh(topo, collection, (a,b) => a !== b && id.startsWith("region-") && codeOf(a) !== codeOf(b))) ?? "",
     context: path(feature(topo, topo.objects.context)) ?? "",
     neighbors: neighbors(collection.geometries) }; // 全国は「となりの県」、どの地図もヒントの範囲に使う
 }

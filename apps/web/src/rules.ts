@@ -68,6 +68,13 @@ export function arrange(pieces: { id: string; yomi: string; center: Point }[], l
   return list.map(p => p.id);
 }
 
+// 場所当てクイズの出題。重ならないように count 個までを選び、並びもばらばらにする
+export function sample<T>(items: readonly T[], count: number, random = Math.random): T[] {
+  const rest = [...items], picked: T[] = [];
+  while (rest.length && picked.length < count) picked.push(...rest.splice(Math.floor(random() * rest.length), 1));
+  return picked;
+}
+
 // 抜いたピースのとなり。後ろに残っていれば後ろ、無ければ前。around（1枚ずつ）は後ろの端から先頭へ回る
 export function neighbor(order: readonly string[], id: string, left: ReadonlySet<string>, around = false) {
   const i = order.indexOf(id), before = order.slice(0, Math.max(i, 0));

@@ -41,7 +41,7 @@ test("都道府県のページ：リンク先の地図とページが実在す�
     const at = path + " → " + href;
     if (href.startsWith("/pref/")) { assert.ok(pages.has(href), at); continue; }
     if (!href.startsWith("/#/")) { assert.ok(href === "/" || existsSync(new URL("../public" + href, import.meta.url)), at); continue; }
-    const time = /^\/#\/time(?:\/((?:pref|region)-\d+))?$/.exec(href), map = /^\/#\/(play|look)\/(\d{4})\/([a-z0-9-]+)(?:\/([a-z]+))?$/.exec(href);
+    const time = /^\/#\/time(?:\/((?:pref|region)-\d+))?$/.exec(href), map = /^\/#\/(play|look|quiz)\/(\d{4})\/([a-z0-9-]+)(?:\/([a-z]+))?$/.exec(href);
     assert.ok(time || map, at);
     const year = map?.[2] ?? "2026", id = map?.[3] ?? time?.[1] ?? "japan";
     assert.ok(Object.hasOwn(maps.get(year) ?? {}, id), at);
@@ -82,6 +82,18 @@ test("都道府県のページ：湖・町と村の読み分け・白地図の�
     assert.equal(one(p.html, /data-title="(.*?)"/g), one(p.html, /<h1>(.*?)<\/h1>/g).replace("<wbr>", "").replace("パズル", "の白地図"));
   }
   assert.ok(!pages.get("/pref/")!.includes("<script src")); assert.ok(existsSync(new URL("../public/print.js", import.meta.url)));
+});
+
+test("都道府県のページ：政令市の区は、市のある 15 道府県のページに 171 区ぶん読みが出て、パズルへ行ける", () => {
+  const owners = prefPages.filter(p => p.html.includes('<section id="wards">')), wards = Object.entries(catalog("2026")).filter(([id]) => id.startsWith("ward-"));
+  assert.deepEqual(owners.map(p => p.code), [...new Set(wards.map(([id]) => id.slice(5, 7)))].sort());
+  assert.equal(wards.length, 20); assert.equal(owners.length, 15);
+  const names = owners.flatMap(p => all(p.html, /<ul class="list names">(.*?)<\/ul>/g).flatMap(list => all(list, /<li>([^<]+区)<small>[ぁ-ん]+く<\/small>/g)));
+  assert.equal(names.length, 171);
+  for (const [id, n] of wards) {
+    const link = `href="/#/play/2026/${id}/easy"`;
+    assert.ok(owners.some(p => p.code === id.slice(5, 7) && p.html.includes(link) && p.html.includes(`の ${n} 区を組む`)), id); assert.ok(pages.get("/pref/")!.includes(link), id);
+  }
 });
 
 test("都道府県のページ：離島はどれも 1 つの枠に入り、本土の枠を広げない", () => {

@@ -11,7 +11,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attr
   parent.append(el);
   return el;
 }
-export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" | "look", signal: AbortSignal, level?: Level) {
+export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" | "look" | "quiz", signal: AbortSignal, level?: Level) {
   const canvas = svg("svg", host, { class: "map-svg", role: mode === "home" ? "img" : "application",
     "aria-label": mode === "play" ? "地図。矢印で移動、Enterで置く、Escapeでトレイへ" : "選択地図", tabindex: mode === "home" ? -1 : 0 });
   const world = svg("g", canvas);
@@ -60,6 +60,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       placed.add(p.id);
       g.setAttribute("role","img"); g.setAttribute("aria-label",pieceName(p));
     }
+    else if (mode === "quiz") g.setAttribute("aria-hidden","true"); // 名前は答えたあとに画面の文で出す
     nodes.set(p.id, g);
     if (showNames) texts.set(p.id,label(p.name,p.yomi,"piece-label"));
   }
@@ -128,8 +129,12 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       }
       for (const p of ordered) {
         if (!placed.has(p.id) || grouped.has(p.id)) continue;
-        const text = texts.get(p.id)!;
-        if (text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
+        const text = texts.get(p.id)!, b = text.bounds;
+        // クイズの答えは、名前より小さい所でも必ず出し、場所を隠さないよう上か下に置く
+        if (mode === "quiz" && p.width*s < b.width*.9) {
+          const [x,top] = screen([p.center[0],p.top]), bottom = top+p.height*s;
+          add(text,[],[[x,top-4-b.y-b.height],[x,bottom+4-b.y]]);
+        } else if (mode === "quiz" || text.bounds.width <= p.width*s*1.8 && 13 <= p.height*s*1.6) add(text,p.labelPoints);
       }
     }
     const visible = new Set<Label>();
@@ -302,6 +307,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
       for (const g of nodes.values()) g.setAttribute("aria-hidden",String(on));
     },
     onChange(callback: () => void) { onViewChange = callback; },
+    tell(ids: string[]) { placed.clear(); for (const id of ids) placed.add(id); labelLayout(); }, // クイズで、答えた所の名前だけを出す
     labelVisible(id: string) { return texts.get(id)?.el.style.visibility === ""; },
     reveal(point: Point) {
       const [x,y] = screen(point);

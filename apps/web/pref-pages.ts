@@ -8,15 +8,13 @@ import { lakesOn, type Lake } from "./src/lakes.ts";
 import { PREFECTURES } from "./src/prefectures.ts";
 import { REGIONS } from "./src/regions.ts";
 import { contains, type Point } from "./src/rules.ts";
+import { WARD_CITIES } from "./src/ward-cities.ts";
 
 // 都道府県ごとの読みもののページ（/pref/<ローマ字>/）と、その一覧（/pref/）、サイトマップを、ビルドのときに地図データから作る。
 // 遊ぶ画面は # の後ろで切り替わり、Google からは 1 ページにしか見えない。「長野県 市町村 パズル」のように県の名前で探す人は、ここで受ける
 const SITE = "https://shikuty.opus.riumu.net";
 const NOW = "2026", PAST = "1950";
 const ROMAJI = "hokkaido aomori iwate miyagi akita yamagata fukushima ibaraki tochigi gunma saitama chiba tokyo kanagawa niigata toyama ishikawa fukui yamanashi nagano gifu shizuoka aichi mie shiga kyoto osaka hyogo nara wakayama tottori shimane okayama hiroshima yamaguchi tokushima kagawa ehime kochi fukuoka saga nagasaki kumamoto oita miyazaki kagoshima okinawa".split(" ");
-
-// 政令指定都市。市のコードの下 3 桁が 100 番台で、区を持つ
-const DESIGNATED = { has: (id: string) => id.slice(0, 2) !== "13" && /^1[0-9]{2}$/.test(id.slice(2)) };
 
 interface Town { id: string; name: string; yomi: string; c: number; of?: string; to?: string }
 type Geometries = Omit<GeometryCollection<Town>, "geometries"> & { geometries: (Polygon<Town> | MultiPolygon<Town>)[] };
@@ -116,6 +114,7 @@ function collect() {
   }
   const ranking = read<Record<string, [number, number]>>("ranking.json"), areas = read<Areas>("areas.json");
   const cityMaps = read<Record<string, number>>(`${PAST}/catalog.json`), maps = read<Record<string, number>>(`${NOW}/catalog.json`);
+  const wards = Object.entries(WARD_CITIES).map(([id, name]) => ({ id, name, towns: read<MapFile>(`${NOW}/ward-${id}.json`).objects.pieces.geometries.map(g => g.properties!) }));
   const lost = (code: string) => ranking[code][0] - ranking[code][1];
   return PREFECTURES.map(({ code, name }) => {
     const now = towns(NOW, code, ["pieces"]);
@@ -123,7 +122,7 @@ function collect() {
     return {
       code, name, now, kinds, unit: kinds.map(k => k.kind).join(""), before, cityMaps, areas: areas[code],
       then: ranking[code][0], lostRank: 1 + PREFECTURES.filter(p => lost(p.code) > lost(code)).length, lost: lost(code),
-      region: REGIONS.findIndex(r => r.prefCodes.includes(code)), maps,
+      region: REGIONS.findIndex(r => r.prefCodes.includes(code)), maps, wards: wards.filter(w => w.id.startsWith(code)),
     };
   });
 }
@@ -144,7 +143,7 @@ h1,h2,h3{font-family:var(--head);line-height:1.4;text-wrap:balance;word-break:ke
 .go{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.go a{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border:1px solid var(--main);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.go .first{background:var(--main);color:var(--white)}
 table{width:100%;border-collapse:collapse;background:var(--card);font-size:15px}th,td{padding:8px 10px;border:1px solid var(--line);text-align:left;vertical-align:top}thead th{background:var(--plate);font-size:13px;white-space:nowrap}tbody th{width:9.5em}td:nth-child(2){width:11em;color:var(--sub)}
 @media(max-width:560px){table{font-size:14px}th,td{padding:7px 8px}tbody th{width:6.6em}td:nth-child(2){width:7.2em}}
-ul.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}.list a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.list small{display:block;color:var(--sub);font-weight:500}
+ul.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0;padding:0;list-style:none}.list a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);font-weight:700;text-decoration:none}.list small{display:block;color:var(--sub);font-weight:500}ul.names{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px 8px}.names li{padding:4px 0;border-bottom:1px solid var(--line);line-height:1.5}
 footer,.note{font-size:13px;color:var(--sub)}footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line)}
 @page{margin:12mm}@page tall{size:A4 portrait}@page wide{size:A4 landscape}
 @media print{nav,.go,.print{display:none}body{background:none}main{width:auto;padding:0}
@@ -215,14 +214,19 @@ function prefPage(p: Pref) {
   return page({
     path: pathOf(p.code),
     title: `${p.name}の${kind}パズル・地図と読み方の一覧（${n}${p.unit}）`,
-    description: `${p.name}の${n}${p.unit}を地図に置いて覚える、無料のパズル。登録なしで、スマホでも PC でもブラウザですぐ遊べます。全${kind}の読み方と、1950年にどんな町や村だったかの一覧つき。白地図の印刷もできます。`,
+    description: `${p.name}の${n}${p.unit}を地図に置いて覚える、無料のパズル。登録なしで、スマホでも PC でもブラウザですぐ遊べます。全${kind}の読み方と、1950年にどんな町や村だったかの一覧つき。場所当てクイズと白地図の印刷もあります。${p.wards.length ? `${p.wards.map(w => w.name).join("・")}の区のパズルもあります。` : ""}`,
     crumbs: [["シクティ", "/"], ["都道府県の一覧", "/pref/"], [p.name, pathOf(p.code)]],
     body: `<div class="top"><div>
 ${heading(1, `${p.name}の${kind}パズル`)}
 <p>${p.name}の ${n} ${p.unit}（${p.kinds.map(k => `${k.kind} ${k.n}`).join("・")}）のピースを、地図の正しい場所に置いて組み立てます。無料・登録なしで、ブラウザですぐ遊べます。</p>
-<div class="go"><a class="first" href="/#/play/${NOW}/${key}/easy">${p.name}のパズルを始める</a><a href="/#/look/${NOW}/${key}">完成した地図を見る</a></div>
-<p>1920年に ${p.then} あった${kind}は、いま ${n}。${p.lost > 0 ? `差し引き ${p.lost} 減り、減った数は全国で ${p.lostRank} 番目です。` : ""}<a href="/#/time/${key}">合併で境目が変わる様子を見る</a></p>${p.code === "01" ? `\n<p class="note">北方領土の 6 村を含みます。</p>` : ""}${p.now.some(t => DESIGNATED.has(t.id)) ? `\n<p class="note">政令指定都市は、区に分けず 1 つに数えています。</p>` : ""}
+<div class="go"><a class="first" href="/#/play/${NOW}/${key}/easy">${p.name}のパズルを始める</a><a href="/#/quiz/${NOW}/${key}">場所当てクイズ</a><a href="/#/look/${NOW}/${key}">完成した地図を見る</a></div>
+<p>1920年に ${p.then} あった${kind}は、いま ${n}。${p.lost > 0 ? `差し引き ${p.lost} 減り、減った数は全国で ${p.lostRank} 番目です。` : ""}<a href="/#/time/${key}">合併で境目が変わる様子を見る</a></p>${p.code === "01" ? `\n<p class="note">北方領土の 6 村を含みます。</p>` : ""}${p.wards.length ? `\n<p class="note">政令指定都市は、区に分けず 1 つに数えています。区は<a href="#wards">市ごとのパズル</a>で組めます。</p>` : ""}
 </div>${drawMap(p.code, read<MapFile>(`${NOW}/${key}.json`), `${p.name}の${kind}の地図`)}</div>
+${p.wards.length ? `<section id="wards">${heading(2, `${p.wards.map(w => w.name).join("・")}の区のパズル`)}
+<p>${p.wards.length > 1 ? "それぞれの市" : p.wards[0].name}だけの地図で、区のピースを組み立てます。</p>
+<div class="go">${p.wards.map(w => `<a href="/#/play/${NOW}/ward-${w.id}/easy">${w.name}の ${w.towns.length} 区を組む</a>`).join("")}</div>
+${p.wards.map(w => `${heading(3, `${w.name}の ${w.towns.length} 区と読み方`)}
+<ul class="list names">${w.towns.map(t => `<li>${text(t.name)}<small>${text(t.yomi)}</small></li>`).join("")}</ul>`).join("\n")}</section>` : ""}
 ${playable.length ? `${heading(2, "昔の町や村で、今の市を組む")}
 <p>${lead.name}のある場所には、1950年には ${olds(lead.id).length} の市町村がありました。昔の市町村のピースで、今の 1 つの市や町を組むパズルもあります。</p>
 <ul class="list">${playable.map(t => `<li><a href="/#/play/${PAST}/city-${t.id}/easy">${t.name}<small>${p.cityMaps["city-" + t.id]} ピース</small></a></li>`).join("")}</ul>` : ""}
@@ -248,6 +252,9 @@ function indexPage(all: Pref[]) {
     body: `${heading(1, "市区町村パズル：47 都道府県の一覧")}
 <p>都道府県を選ぶと、その市区町村のパズルと、読み方・1950年の市区町村の一覧が開きます。全国で ${n} の市区町村があります。政令指定都市は 1 つ、東京の 23 区は 1 区ずつ数え、北海道は北方領土の 6 村を含みます。</p>
 <div class="go"><a class="first" href="/#/play/${NOW}/japan/easy">47 都道府県のパズルを始める</a><a href="/#/time">1920年からの合併を見る</a></div>
+${heading(2, "政令指定都市の区")}
+<p>20 の政令指定都市は、市ごとの地図で区を組めます。</p>
+<ul class="list">${all.flatMap(p => p.wards).map(w => `<li><a href="/#/play/${NOW}/ward-${w.id}/easy">${w.name}<small>${w.towns.length} 区</small></a></li>`).join("")}</ul>
 ${REGIONS.map((r, i) => `${heading(2, r.name)}\n${prefList(r.prefCodes, maps)}${r.prefCodes.length > 1 ? `\n<div class="go"><a href="/#/play/${NOW}/region-${i + 1}/easy">${r.name}をまとめて組む（${maps["region-" + (i + 1)]} ピース）</a></div>` : ""}`).join("\n")}`,
   });
 }
