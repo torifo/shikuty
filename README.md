@@ -61,7 +61,7 @@
 
 ## 手元で動かす
 
-Node.js v22 が要る。
+Node.js v22.12 以上が要る。
 
 ```bash
 cd apps/web
