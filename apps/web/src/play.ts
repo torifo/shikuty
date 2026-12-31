@@ -1,7 +1,7 @@
 import { cityIds, counts, isCity, isWards, latestYear, loadMap, mapName, mapTitle, openMap, pieceName, prefNote, years, wardIds, type MapData, type Piece } from "./maps.ts";
 import { areas, areaSets } from "./areas.ts";
 import { mapView } from "./map-view.ts";
-import { best, cleared, configure, finish, progress, save, settings, unlocked, type Progress } from "./store.ts";
+import { best, cleared, configure, finish, progress, save, saved, settings, unlocked, type Progress } from "./store.ts";
 import { arrange, contains, direction, farArea, formatTime, milliseconds, nearArea, placement, stickGap, type Level, type Point } from "./rules.ts";
 import { icon } from "./icons.ts";
 import { clock } from "./clock.ts";
@@ -34,8 +34,8 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     const time = clock(root.querySelector(".clock")!,state.seconds,signal,state.extra ? 0 : state.limit ?? 0,()=>timeUp());
     let {kana,introduced,turn} = settings(), tutorial = !introduced && !away.size;
     const messageDuration = milliseconds(getComputedStyle(host).getPropertyValue("--message-duration"));
-    let touched = away.size > 0; // 何も置いていないうちは保存しない（別のタブで進めた分を消さない）
-    let done = false, selected: string | null = null, messageTimer = 0;
+    let known = saved(year,id,level); // このタブが最後に読み書きした記録。違っていれば、別のタブで進んでいる
+    let done = false, completed = false, selected: string | null = null, messageTimer = 0;
     const tries = new Map<string,number>();
     host.insertAdjacentHTML("beforeend",`<div class="map-tools"><button class="hint">${icon("hint")}ヒント<span class="hint-count">${state.hints || ""}</span></button><button class="kana">かな</button><button class="turn-toggle">1枚ずつ</button><button class="tidy" hidden>${icon("tidy")}片付ける</button></div>
       <div class="messages" role="status" aria-live="polite"><p class="toast" hidden></p><p class="sr"></p><p class="tutorial" hidden>光っている場所へ運ぶか、そこをタップ</p></div><i class="cross" hidden></i>`);
@@ -114,9 +114,11 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     function updateTurn() { cards.setTurn(turn); turnButton.setAttribute("aria-pressed",String(turn)); }
     count(); updateKana(); if (turn) updateTurn(); else turnButton.setAttribute("aria-pressed","false");
     persist = () => {
-      if (done || !touched) return;
-      state.seconds = time.seconds(); state.placed = [...placed]; state.groups = [...new Set(groups.values())].map(g => [...g]); save(year,id,level,state);
+      if (done || saved(year,id,level) !== known) return; // 別のタブで進んだ記録を、古い記録で消さない
+      state.seconds = time.seconds(); state.placed = [...placed]; state.groups = [...new Set(groups.values())].map(g => [...g]); save(year,id,level,state); known = saved(year,id,level);
     };
+    // 別のタブで進んでいたら、その続きを開き直す
+    const sync = () => { if (!completed && !document.hidden && saved(year,id,level) !== known) restart(); };
     function message(text: string) {
       clearTimeout(messageTimer); toast.textContent = text; toast.hidden = false;
       messageTimer = window.setTimeout(() => { toast.hidden = true; toast.textContent = ""; },messageDuration);
@@ -158,7 +160,7 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       if (selected === key) selectLoose(null); // 先に外す（1枚ずつのときは戻したピースを選び直すため）
       delete loose[key]; view.dropLoose(key); away.delete(key); cards.give(key);
     }
-    function loosened() { touched = true; tidyButton.hidden = !singles(); persist(); }
+    function loosened() { tidyButton.hidden = !singles(); persist(); }
     // 塊を、記録の位置から d だけずらして描く（d を省くと記録の位置に戻す）
     function drawGroup(key: string, d: Point = [0,0]) {
       for (const m of members(key)) view.setLoose(pieces.get(m)!,[loose[m][0]+d[0],loose[m][1]+d[1]],false);
@@ -280,10 +282,10 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
     turnButton.addEventListener("click",()=> { turn = !turn; configure({turn}); updateTurn(); },{signal});
     tidyButton.addEventListener("click",()=> { for (const key of Object.keys(loose)) if (!groups.has(key)) bench(key); loosened(); },{signal});
     host.querySelector(".hint")!.addEventListener("click",()=>hint(true),{signal});
-    document.addEventListener("visibilitychange",()=> { if (document.hidden) persist(); },{signal});
+    document.addEventListener("visibilitychange",()=> { if (document.hidden) persist(); else sync(); },{signal});
     window.addEventListener("pagehide",persist,{signal});
-    // 別のタブで同じ地図を進めたら、このタブで次に置くまで保存しない（進んだ記録を古い記録で消さない）
-    window.addEventListener("storage",e => { if (e.key === `shikuty:${year}:game:${id}:${level}`) touched = false; },{signal});
+    window.addEventListener("pageshow",sync,{signal}); // 「戻る」で前の画面がそのまま出たとき
+    window.addEventListener("storage",sync,{signal});
     signal.addEventListener("abort",()=> { clearTimeout(messageTimer); ghost.remove(); },{once:true});
     if (tutorial) {
       const largest = data.pieces.reduce((a,b) => a.area >= b.area ? a : b);
@@ -301,11 +303,11 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
       sheet.querySelector(".again")!.addEventListener("click",()=> { save(year,id,level,null); restart(); },{signal});
       sheet.querySelector(".next")!.addEventListener("click",()=> {
         state.extra = true; time.free(state.limit!); done = false; sheet.remove(); board.classList.remove("finished"); // 時間切れの画面を見ていた間は数えない
-        side.hidden = false; tools.hidden = false; persist(); view.canvas.focus();
+        side.hidden = false; tools.hidden = false; view.canvas.focus(); persist(); sync();
       },{signal});
     }
     function complete() {
-      done = true; time.stop(); state.seconds = Math.floor(time.seconds());
+      done = completed = true; time.stop(); state.seconds = Math.floor(time.seconds());
       const before = unlocked(years()), record = best(year,id,level), improved = finish(year,id,level,state.seconds), now = unlocked(years());
       const opened = [now.forecast && !before.forecast && "天気予報の地域", now.local && !before.local && "細かい地域"].filter(Boolean);
       const gap = record === null ? 0 : record-state.seconds;
@@ -355,16 +357,17 @@ export function mount(root: HTMLElement, {year,id,level,restart}: {year:string; 
         const next = prefs[(prefs.indexOf(id)+1)%prefs.length];
         link.href = "#/play/"+year+"/"+next+"/"+level;
         link.innerHTML = `<small>次の都道府県</small>${mapName(next)}`;
-        link.style.visibility = "hidden"; // となりの県が決まるまで出さない（押す直前に行き先が変わらないように）
+        link.style.visibility = "hidden"; // となりの県が決まるまで出さない（押す直前に行き先が変わらないように）。遅い回線では、1 秒で「次の都道府県」に決める
+        const show = () => { link.style.visibility = ""; }, late = window.setTimeout(show,1000);
         void loadMap(year,"japan",signal).then(japan => {
-          if (signal.aborted) return;
+          if (signal.aborted || !link.style.visibility) return;
           const index = japan.pieces.findIndex(p => p.id === id.slice(5));
           const neighbor = japan.neighbors[index].map(i => "pref-"+japan.pieces[i].id).find(key => key in size && !cleared(year,key));
           if (neighbor) {
             link.href = "#/play/"+year+"/"+neighbor+"/"+level;
             link.innerHTML = `<small>となり</small>${mapName(neighbor)}`;
           }
-        }).catch(()=> { /* Keep the next prefecture link if the neighbors cannot be loaded. */ }).finally(()=> { link.style.visibility = ""; });
+        }).catch(()=> { /* Keep the next prefecture link if the neighbors cannot be loaded. */ }).finally(()=> { clearTimeout(late); show(); });
       }
       sheet.querySelector("h2")!.focus({preventScroll:true});
       sheet.querySelector(".again")!.addEventListener("click",restart,{signal});

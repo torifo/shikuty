@@ -7,7 +7,7 @@ import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains,
 import { cropCity, decodeMap, isWards, prefOf } from "./maps.ts";
 import { WARD_CITIES } from "./ward-cities.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
-import { best, cleared, configure, conquest, finish, progress, quizBest, quizDone, save, savedLevel, settings, unlocked } from "./store.ts";
+import { best, cleared, configure, conquest, finish, progress, quizBest, quizDone, save, saved, savedLevel, settings, unlocked } from "./store.ts";
 import { areaSets, type Areas } from "./areas.ts";
 
 test("配置判定は画面上の距離・難易度・形・地図の外を区別する", () => {
@@ -113,6 +113,8 @@ test("年・地図・難易度ごとに再開し、完成後は最短の記録�
   configure({level:"easy"}); assert.equal(settings().level,"easy");
   configure({map,level,kana:true}); assert.equal(settings().kana,true); assert.equal(savedLevel(),"hard");
   save(Y,map,level,game); assert.deepEqual(progress(Y,map,level,["a","b","c"]),game);
+  const before = saved(Y,map,level); save(Y,map,level,{...game,seconds:99}); assert.equal(saved(Y,map,level),before); // 時間だけの違いは、別のタブで進んだと見ない
+  save(Y,map,level,{...game,hints:3}); assert.notEqual(saved(Y,map,level),before); save(Y,map,level,game);
   assert.equal(progress(Y,map,"easy"),null); assert.equal(progress(Y,map,level,["a","c"]),null);
   const gameKey = [...values.keys()].find(k => k.includes("game:"))!;
   const empty = {...game,placed:[],loose:{}};

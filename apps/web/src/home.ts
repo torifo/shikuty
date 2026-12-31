@@ -149,6 +149,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
       setMap(key in size ? key : maps[el.value][0]);
     }
   }, {signal});
+  for (const type of ["storage","pageshow"]) window.addEventListener(type, update, {signal}); // 別のタブや「戻る」の前に進めた分を「つづき」に出す
   root.querySelector(".reset")!.addEventListener("click", () => { if (!confirm("途中の記録を消して、最初から始めますか？")) return; save(year,id,level,null); start.click(); }, {signal});
   const host = root.querySelector<HTMLElement>(".home-map")!;
   openMap(host,year,"home",signal,data => {

@@ -58,6 +58,8 @@ export function progress(year: string, map: string, level: Level, ids?: string[]
 export function save(year: string, map: string, level: Level, p: Progress | null) {
   write(slot(year, `game:${map}:${level}`), p && (p.placed.length || Object.keys(p.loose).length) ? p : null);
 }
+// 保存されている途中の記録。別のタブが書き換えたかを見比べるのに使うので、画面を開いているだけで変わる経過時間は外す
+export const saved = (year: string, map: string, level: Level) => JSON.stringify(read(slot(year, `game:${map}:${level}`)), (key, value) => key === "seconds" ? undefined : value);
 export function best(year: string, map: string, level: Level): number | null {
   const time = read(slot(year, `best:${map}:${level}`));
   return integer(time) ? time as number : null;
