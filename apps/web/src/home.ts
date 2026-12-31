@@ -63,6 +63,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
   } : conquest(year);
   root.innerHTML = `<main class="home"><header class="brand">${mark}シクティ</header>
     <h1>日本地図ジグソーパズル</h1>
+    <p class="lead">47都道府県や市区町村のピースを地図に置いて組み立てる、無料のパズル。登録なしですぐ遊べます。</p>
     <div class="scope-block">${segment("scope","地図のレベル",scopes,scopes.map(scope => scopeLabel(scope,maps[scope].map(key => size[key]))))}
     ${allYears.length > 1 ? `<div class="eras" role="group" aria-label="年代">${allYears.map(y => `<button class="era" data-year="${y}" aria-pressed="${y === year}">${yearLabel(y)}</button>`).join("")}</div><a class="button time-entry" href="#/time">${icon("play")}時代を追う<small>1920 → ${latestYear()}</small></a>`
       : `<p class="eras"><span class="era now">${yearLabel(year)}</span><span class="era">過去の年代版<small>準備中</small></span></p>`}</div><div class="home-grid">
@@ -71,7 +72,7 @@ export function mount(root: HTMLElement, {restart}: {restart: () => void}) {
     ${segment("level","難易度",levels,["EASY","NORMAL","HARD"])}<p class="description"></p>
     ${segment("limit","制限時間",LIMITS.map(String),LIMITS.map(m => m ? m+"分" : "なし"))}
     <div class="launch"><p class="stats"></p><div class="actions"><a class="button primary start"></a><button class="reset">最初から</button></div><a class="look-link">完成した地図を見る</a></div></section></div>
-    <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li><a${r.conquered ? ' class="conquered"' : ""} href="#/area/${year}/${r.id}"><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span>${icon("next")}</a></li>`).join("")}</ul><a class="button rank-entry" href="#/rank"><span>都道府県ランキング<small>市区町村の数・1920年から減った数</small></span>${icon("arrow")}</a></section>
+    <section class="conquest"><h2>地方ごとの制覇</h2><ul>${regions.map(r => `<li><a${r.conquered ? ' class="conquered"' : ""} href="#/area/${year}/${r.id}"><span class="region-name">${r.conquered ? icon("check") : ""}${r.name}</span><span class="region-count">${r.count} / ${r.total}</span><span class="region-bar"><i style="width:${100*r.count/r.total}%"></i></span>${icon("next")}</a></li>`).join("")}</ul><a class="button rank-entry" href="#/rank"><span>都道府県ランキング<small>市区町村の数・1920年から減った数</small></span>${icon("arrow")}</a><a class="button rank-entry" href="/pref/"><span>都道府県ごとの市区町村一覧<small>地図・読み方・1950年の市区町村</small></span>${icon("arrow")}</a></section>
     <section class="conquest soon"><h2>制覇で解放</h2><ul>${rewards()}</ul></section>
     <footer>地図：「<a href="https://nlftp.mlit.go.jp/ksj/">国土数値情報（行政区域データ）</a>」（国土交通省、${yearDate(year)}時点）を加工して作成。${hasRelief ? '標高：「<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>（標高タイル（基盤地図情報数値標高モデル））」を加工して作成。' : ""}国道：「<a href="https://github.com/gsi-cyberjapan/optimal_bvmap">国土地理院最適化ベクトルタイル</a>」を加工して作成。市町村の数：<a href="https://www.soumu.go.jp/gapei/gapei2.html">総務省</a>。合併の日付の一部：<a href="https://www.wikidata.org/">Wikidata</a>。地域の分け方：気象庁「<a href="https://www.jma.go.jp/jma/kishou/know/saibun/">全国の細分区域</a>」を加工して作成。一部の小さな島は省いています。</footer></main>`;
   const select = root.querySelector<HTMLSelectElement>(".map-select")!, start = root.querySelector<HTMLAnchorElement>(".start")!;
