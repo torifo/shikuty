@@ -107,6 +107,29 @@ export function placement(mode: "drag" | "tap", level: Level, delta: Point, shor
   return correct ? "correct" : "loose";
 }
 
+// 地図の枠を画面に収める。正しい場所（points）が下のボタン（boxes：左・上・右・下）に隠れて押せなくならないよう、
+// 隠れるときだけ、まん中からの変化がいちばん少ない収め方へずらすか小さくする。どうしても隠れるときは、隠れる数の少ないほうにする
+export function clearFit(points: readonly Point[], [fx,fy,fw,fh]: readonly number[], [width,height]: Point, margin: number, boxes: readonly (readonly number[])[]) {
+  const most = Math.min(width/fw,height/fh)*margin, edge = 12, clear = 6;
+  const plans = [];
+  for (let step = 0; step <= 10; step++) for (let up = 0; up <= 1; up += .125) for (let side = -1; side <= 1; side += .25) {
+    const shrink = step*.03, fit = most*(1-shrink), x = (width-fit*fw)/2, y = (height-fit*fh)/2, dx = side*Math.max(0,x-edge), dy = up*Math.max(0,y-edge);
+    plans.push({ fit, ox:x+dx-fx*fit, oy:y-dy-fy*fit, cost:shrink*1.5+Math.abs(dx)/width+dy/height/2 });
+    if (!step && !up && side === 0) plans.unshift(plans.pop()!); // まん中
+  }
+  const hidden = ({fit,ox,oy}: { fit: number; ox: number; oy: number }) => points.filter(([a,b]) => {
+    const px = ox+a*fit, py = oy+b*fit;
+    return boxes.some(([l,t,r,d]) => px > l-clear && px < r+clear && py > t-clear && py < d+clear);
+  }).length;
+  let best = plans[0], fewest = hidden(best);
+  if (fewest) for (const plan of plans.sort((a,b) => a.cost-b.cost)) {
+    const n = hidden(plan);
+    if (n < fewest) { best = plan; fewest = n; }
+    if (!n) break;
+  }
+  return { fit:best.fit, ox:best.ox, oy:best.oy };
+}
+
 // 保存された置きっぱなしのピースのうち、持ち主が分かり、有限で、地図の近くにあるものだけ残す（残りはトレイへ戻る）
 export function cleanLoose(raw: unknown, order: ReadonlySet<string>, placed: readonly string[], [width, height]: Point = [Infinity, Infinity]) {
   const loose: Record<string, Point> = {};

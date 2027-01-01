@@ -283,7 +283,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .install small { display:block; font-size:13px; color:var(--sub) }
 .install small .icon { width:17px; height:17px; margin:0 2px 0 4px; vertical-align:-3px; color:var(--main) }
 @keyframes offer { from { opacity:0; transform:translateY(24px) } }
-.zoom-tools,.map-tools { position:absolute; bottom:max(10px,var(--low,0px)); display:flex; gap:5px }
+.zoom-tools,.map-tools { position:absolute; bottom:max(10px,var(--low,0px)); display:flex; gap:5px; pointer-events:none } /* ボタンのすき間でも、下の地図を押せる */
+.zoom-tools > *,.map-tools > * { pointer-events:auto }
 .zoom-tools { right:max(10px,env(safe-area-inset-right)) }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .zoom-btn { width:46px; padding:0 }
@@ -294,6 +295,8 @@ footer { margin-top:30px; border-top:var(--divider); padding-top:14px; color:var
 .map-tools button,.zoom-btn,.time-link,.place-info,.toast,.tutorial { box-shadow:var(--small-shadow) }
 .map-tools button { padding:0 10px; font-size:14px }
 .map-tools .hint { position:relative }
+/* 「片付ける」は出る前から場所を取る。地図をその分も避けて収め、出たときに正しい場所を隠さないため */
+.board:not(.finished) .tidy[hidden] { display:flex !important; visibility:hidden }
 /* ヒントの回数。ボタンの幅を変えると並びが折れるので、右上に重ねる */
 .hint-count:empty { display:none } /* 空でもボタンのすき間を取って、回数が出た瞬間に幅が変わっていた */
 .hint-count:not(:empty) { position:absolute; top:-7px; right:-7px; min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:var(--main); color:var(--white); font-size:12px; line-height:20px; box-shadow:var(--small-shadow) }

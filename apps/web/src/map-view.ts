@@ -3,7 +3,7 @@ import { icon } from "./icons.ts";
 import { pieceName, prefNote, type MapData, type Piece } from "./maps.ts";
 import { showRelief } from "./relief.ts";
 import { showRoads } from "./roads.ts";
-import { chooseLabelBoxes, milliseconds, type LabelBox, type Level, type Point } from "./rules.ts";
+import { chooseLabelBoxes, clearFit, milliseconds, type LabelBox, type Level, type Point } from "./rules.ts";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, parent: Element, attrs: Record<string, string | number> = {}) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -188,17 +188,24 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
     surface.call(behavior.transform, behavior.constrain()(next, [[0,0],[width,height]], behavior.translateExtent()));
   }
   const at = (t: ZoomTransform) => Math.abs(transform.k-t.k)<1e-9 && Math.abs(transform.x-t.x)<1e-6 && Math.abs(transform.y-t.y)<1e-6;
+  // 地図を押して答える画面で、地図に重なるボタンの場所（左・上・右・下）
+  function buttons() {
+    if (mode !== "play" && mode !== "quiz") return [];
+    const at = canvas.getBoundingClientRect();
+    return [...host.querySelectorAll<HTMLElement>(".map-tools button,.zoom-btn")].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()).map(b => [b.left-at.left,b.top-at.top,b.right-at.left,b.bottom-at.top]);
+  }
   function resize() {
     const initial = at(zoomIdentity), full = at(overview), middle = local([width/2,height/2]);
     width = Math.max(1,canvas.clientWidth); height = Math.max(1,canvas.clientHeight);
     const margin = mode === "home" ? .86 : .84;
-    fit = Math.min(width/fw,height/fh)*margin;
-    ox = (width-fit*fw)/2-fx*fit; oy = (height-fit*fh)/2-fy*fit;
-    least = Math.min(1,Math.min(width/vw,height/vh)*margin/fit);
+    const boxes = buttons(), inside = data.pieces.map(p => p.center).filter(([x,y]) => x >= fx && x <= fx+fw && y >= fy && y <= fy+fh); // 枠の外の離島は「全体」で置く
+    ({fit,ox,oy} = clearFit(inside,data.frame,[width,height],margin,boxes));
+    const whole = clearFit(data.pieces.map(p => p.center),[0,0,vw,vh],[width,height],margin,boxes);
+    least = Math.min(1,whole.fit/fit);
     most = Math.max(16,32/(fit*smallest));
-    overview = least < 1 ? centered(least,[vw/2,vh/2]) : zoomIdentity;
+    overview = least < 1 ? zoomIdentity.translate(whole.ox-least*ox,whole.oy-least*oy).scale(least) : zoomIdentity;
     floor = mode === "play" ? least/2 : least; // 遊ぶ画面は、地図の外の机にもピースを置けるよう全体の半分まで引ける
-    wide = floor < 1 ? centered(floor,[vw/2,vh/2]) : zoomIdentity;
+    wide = mode !== "play" ? overview : floor < 1 ? centered(floor,[vw/2,vh/2]) : zoomIdentity;
     const [x0,y0] = wide.invert([0,0]), [x1,y1] = wide.invert([width,height]);
     behavior.scaleExtent([floor,most]).translateExtent([[Math.min(0,x0),Math.min(0,y0)],[Math.max(width,x1),Math.max(height,y1)]]);
     if (initial || full) surface.call(behavior.transform, initial ? zoomIdentity : overview);
@@ -266,7 +273,7 @@ export function mapView(host: HTMLElement, data: MapData, mode: "home" | "play" 
   function clearHint() { window.clearTimeout(hintTimer); hintLayer.replaceChildren(); }
   // 下のボタンの列の上端（地図の中の縦の位置）。道具が 2 段になっても、その上に寄せる
   function room() {
-    const tops = [...host.querySelectorAll<HTMLElement>(".map-tools,.zoom-tools")].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().top);
+    const tops = [...host.querySelectorAll<HTMLElement>(".map-tools button,.zoom-btn")].filter(e => e.offsetParent && !e.hidden).map(e => e.getBoundingClientRect().top);
     return tops.length ? Math.min(...tops) - canvas.getBoundingClientRect().top - 8 : height - 66;
   }
   function hint(p: Piece) {

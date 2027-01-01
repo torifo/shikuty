@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { geoPath } from "d3";
 import { feature, neighbors } from "topojson-client";
-import { arrange, chooseLabelBoxes, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, sample, shape, shareText, type Point, type Polygon } from "./rules.ts";
+import { arrange, chooseLabelBoxes, clearFit, cleanGroups, cleanLoose, stickGap, contains, direction, farArea, formatTime, milliseconds, nearArea, neighbor, placement, reading, sample, shape, shareText, type Point, type Polygon } from "./rules.ts";
 import { cropCity, decodeMap, isWards, prefOf } from "./maps.ts";
 import { WARD_CITIES } from "./ward-cities.ts";
 import { advance, countAt, share, yearAtShare } from "./time-rules.ts";
@@ -96,6 +96,19 @@ test("ヒントの範囲：NORMAL は正解ととなり、HARD は正解を含�
   assert.deepEqual(farArea([[0,0],[1,0]],[[1],[0]],0,() => 0),[1]); // 2 ピースの「今の市」でも空にしない
   assert.deepEqual(farArea([[0,0],[2,0],[1,0]],[[2],[2],[0,1]],0,() => 0),[1]);
   assert.deepEqual(farArea([[0,0]],[[]],0),[]);
+});
+
+test("正しい場所がボタンに隠れる地図だけ、ずらすか小さくして収める",() => {
+  const frame = [0,0,100,100], size: [number,number] = [400,400], box = [0,340,200,400]; // 左下のボタン
+  const at = (f: ReturnType<typeof clearFit>, [x,y]: number[]) => [f.ox+x*f.fit,f.oy+y*f.fit];
+  const plain = clearFit([[50,50]],frame,size,.84,[box]);
+  assert.deepEqual([plain.fit,at(plain,[50,50])],[.84*4,[200,200]]); // 隠れなければ、まん中のまま動かさない
+  assert.deepEqual(clearFit([[10,99]],frame,size,.84,[]),{fit:.84*4,ox:32,oy:32}); // ボタンが無ければ同じ
+  for (const points of [[[10,95]],[[10,99],[50,0]],[[2,99],[98,99],[50,1]]] as [number,number][][]) {
+    const f = clearFit(points,frame,size,.84,[box,[260,340,400,400]]);
+    for (const p of points) { const [x,y] = at(f,p); assert.ok(x > 0 && x < 400 && y > 0 && y < 334,String([x,y])); }
+    const [l,t] = at(f,[0,0]), [r,b] = at(f,[100,100]); assert.ok(l >= 11.9 && t >= 11.9 && r <= 388.1 && b <= 400,String([l,t,r,b])); // 枠は画面の中
+  }
 });
 
 test("年・地図・難易度ごとに再開し、完成後は最短の記録を残す", () => {
